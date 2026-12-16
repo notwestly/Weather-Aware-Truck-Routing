@@ -1,0 +1,93 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  font:
+    15px "Archivo Variable",
+    sans-serif;
+  color: #113333;
+  background: #e5eee9;
+}
+.map {
+  position: absolute;
+  inset: 0;
+}
+aside {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  width: min(365px, calc(100% - 80px));
+  background: white;
+  border-radius: 18px;
+  overflow: auto;
+  max-height: 90dvh;
+  box-shadow: 0 5px 25px #122e3426;
+}
+header,
+.primary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #0c3939;
+  color: white;
+}
+header {
+  padding: 18px 22px;
+  font-size: 24px;
+  font-weight: 780;
+  letter-spacing: -1px;
+}
+header span {
+  color: #ffbe50;
+  display: flex;
+}
+form {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+}
+label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 650;
+}
+input,
+button,
+select {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #c5d4d3;
+  background: white;
+  border-radius: 9px;
+  padding: 11px;
+  min-width: 0;
+}
+input,
+select {
+  font-size: 15px;
+  font-weight: 450;
+  width: 100%;
+}
+button {
+  cursor: pointer;
+}
+button:hover {
+  filter: brightness(0.94);
+}
+.primary {
+  font-weight: 680;
+  border: 0;
+  justify-content: center;
+  padding: 14px;
+  background: #087662;
+}
+.result {
+  width: 100%;
+  border: 0;
+  text-align: left;
+}
+[role="alert"] {
+  margin: 0 20px 16px;
+  color: #9c3712;
+}
