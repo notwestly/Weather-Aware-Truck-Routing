@@ -62,7 +62,7 @@ for (const [name, width, height] of [
 ] as const) {
   test(name + " responsive mock trip", async ({ page }) => {
     await page.setViewportSize({ width, height });
-    await page.goto("/");
+    await page.goto("/?demo=1");
     await expect(page.getByLabel("Toggle 3D")).toBeEnabled({ timeout: 25000 });
     await page.getByText("Edit trip").click();
     await page.waitForTimeout(700);
@@ -125,34 +125,36 @@ for (const [name, width, height] of [
   });
 }
 
-test('inspect checkpoints and verify forecast repaint', async({page})=>{
- await page.goto('/')
- const slider=page.getByLabel('Forecast hour')
- await expect(slider).toBeVisible({timeout:15000})
- await page.waitForTimeout(1700)
- const pin=await page.locator('.endpoint').first().boundingBox()
- await page.mouse.click(pin!.x+pin!.width/2,pin!.y+pin!.height+10)
- await expect(page.locator('.maplibregl-popup')).toContainText('ETA')
- await page.screenshot({path:'tmp/checkpoint4.png'})
- await page.locator('.maplibregl-popup-close-button').click()
- const canvas=page.locator('.maplibregl-canvas')
- const at=async(hour:number)=>{
- await slider.fill(String(hour))
- await page.waitForTimeout(400)
- return canvas.screenshot()
- }
- const zero=await at(0),mid=await at(24),end=await at(48)
- expect(mid.equals(zero)||end.equals(mid)||end.equals(zero)).toBe(false)
- await page.getByLabel('Weather layer').selectOption('off')
- await expect(slider).toBeHidden()
- await page.getByLabel('Weather layer').selectOption('demo')
- await expect(slider).toBeVisible()
- await page.getByText('Edit trip').click()
- await page.getByLabel('Origin').fill('Chi')
- await page.locator('.result').first().click()
- await page.getByLabel('Swap locations').click()
- await expect(page.getByLabel('Destination')).toHaveValue(/Chicago/)
- await page.getByLabel('Time zone').selectOption('America/Los_Angeles')
- await page.getByText('Find routes').click()
- await expect(page.locator('.summary').first()).toContainText(/P[DS]T/)
-})
+test("inspect checkpoints and verify forecast repaint", async ({ page }) => {
+  await page.goto("/?demo=1");
+  const slider = page.getByLabel("Forecast hour");
+  await expect(slider).toBeVisible({ timeout: 15000 });
+  await page.waitForTimeout(1700);
+  const pin = await page.locator(".endpoint").first().boundingBox();
+  await page.mouse.click(pin!.x + pin!.width / 2, pin!.y + pin!.height + 10);
+  await expect(page.locator(".maplibregl-popup")).toContainText("ETA");
+  await page.screenshot({ path: "tmp/checkpoint4.png" });
+  await page.locator(".maplibregl-popup-close-button").click();
+  const canvas = page.locator(".maplibregl-canvas");
+  const at = async (hour: number) => {
+    await slider.fill(String(hour));
+    await page.waitForTimeout(400);
+    return canvas.screenshot();
+  };
+  const zero = await at(0),
+    mid = await at(24),
+    end = await at(48);
+  expect(mid.equals(zero) || end.equals(mid) || end.equals(zero)).toBe(false);
+  await page.getByLabel("Weather layer").selectOption("off");
+  await expect(slider).toBeHidden();
+  await page.getByLabel("Weather layer").selectOption("demo");
+  await expect(slider).toBeVisible();
+  await page.getByText("Edit trip").click();
+  await page.getByLabel("Origin").fill("Chi");
+  await page.locator(".result").first().click();
+  await page.getByLabel("Swap locations").click();
+  await expect(page.getByLabel("Destination")).toHaveValue(/Chicago/);
+  await page.getByLabel("Time zone").selectOption("America/Los_Angeles");
+  await page.getByText("Find routes").click();
+  await expect(page.locator(".summary").first()).toContainText(/P[DS]T/);
+});

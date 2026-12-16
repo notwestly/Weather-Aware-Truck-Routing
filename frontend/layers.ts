@@ -25,6 +25,7 @@ export type Grid = {
   cells: [number, number][];
   size: [number, number];
   frames: number[][];
+  values?: Record<string, (number | null)[][]>;
 };
 export const color = (key: string): ExpressionSpecification => [
   "match",
@@ -215,30 +216,64 @@ export function fitTrip(map: RoadMap, plan: Plan, tilt: boolean) {
 const palette = colors.map((hex) =>
   [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)),
 );
-// Interpolate the sample grid for display only. Checkpoint risk stays discrete.
+
+function layout(grid: Grid) {
+  const [dx, dy] = grid.size;
+  const xs = grid.cells.map((p) => p[0]),
+    ys = grid.cells.map((p) => p[1]);
+  const west = Math.min(...xs) - dx,
+    east = Math.max(...xs) + dx,
+    south = Math.min(...ys) - dy,
+    north = Math.max(...ys) + dy;
+  const cols = 1 + Math.round((east - west) / dx),
+    rows = 1 + Math.round((north - south) / dy);
+  const index = new Int32Array(cols * rows).fill(-1);
+  grid.cells.forEach(([x, y], i) => {
+    index[Math.round((north - y) / dy) * cols + Math.round((x - west) / dx)] =
+      i;
+  });
+  return { west, east, north, south, cols, rows, index };
+}
+
+// Interpolate between adjacent samples. Unsampled cells fade out, missing data stays gray.
 function raster(grid: Grid, hour: number) {
-  const n = Math.round(Math.sqrt(grid.cells.length));
-  const side = n * 6;
-  const img = new ImageData(side, side);
-  const frame = grid.frames[hour];
-  for (let i = 0; i < side * side; i++) {
-    const x = ((i % side) / side) * (n - 1),
-      y = (1 - (Math.floor(i / side) + 0.5) / side) * (n - 1);
-    const a = Math.floor(x),
-      b = Math.floor(y),
-      u = x - a,
-      v = y - b,
-      k = b * n + a;
-    const blend = (k: number) => frame[k] * (1 - u) + frame[k + 1] * u;
-    const value = blend(k) * (1 - v) + blend(k + n) * v;
-    const low = Math.floor(value),
-      high = Math.ceil(value);
-    for (let c = 0; c < 3; c++)
-      img.data[4 * i + c] =
-        palette[low][c] + (palette[high][c] - palette[low][c]) * (value - low);
-    img.data[4 * i + 3] =
-      Math.min(1, Math.min(x, y, n - 1 - x, n - 1 - y) / 3) * (54 + value * 30);
-  }
+  const { cols, rows, index } = layout(grid);
+  const width = (cols - 1) * 7,
+    height = (rows - 1) * 7;
+  const img = new ImageData(width, height),
+    frame = grid.frames[hour];
+  for (let py = 0; py < height; py++)
+    for (let px = 0; px < width; px++) {
+      const x = px / 7,
+        y = py / 7,
+        a = Math.floor(x),
+        b = Math.floor(y),
+        u = x - a,
+        v = y - b;
+      let weight = 0,
+        sum = 0,
+        missing = 0;
+      for (let j = 0; j < 2; j++)
+        for (let i = 0; i < 2; i++) {
+          const id = index[(b + j) * cols + a + i];
+          if (id === -1) continue;
+          const w = (i ? u : 1 - u) * (j ? v : 1 - v);
+          weight += w;
+          if (frame[id] < 0) missing += w;
+          else sum += frame[id] * w;
+        }
+      if (!weight) continue;
+      const value =
+        missing >= weight * 0.5 ? 5 : Math.min(4, sum / (weight - missing));
+      const low = Math.floor(value),
+        high = Math.ceil(value),
+        offset = (py * width + px) * 4;
+      for (let c = 0; c < 3; c++)
+        img.data[offset + c] =
+          palette[low][c] +
+          (palette[high][c] - palette[low][c]) * (value - low);
+      img.data[offset + 3] = weight * (value === 5 ? 128 : 85 + value * 24);
+    }
   return img;
 }
 export function paintGrid(map: RoadMap, grid: Grid, hour: number) {
@@ -250,11 +285,11 @@ export function paintGrid(map: RoadMap, grid: Grid, hour: number) {
   map.triggerRepaint();
 }
 export function drawGrid(map: RoadMap, grid: Grid) {
-  const [w, s] = grid.cells[0],
-    [e, n] = grid.cells.at(-1)!;
+  const { west: w, south: s, east: e, north: n } = layout(grid);
   const canvas = document.createElement("canvas");
   const image = raster(grid, 0);
-  canvas.width = canvas.height = image.width;
+  canvas.width = image.width;
+  canvas.height = image.height;
   canvas.getContext("2d")!.putImageData(image, 0, 0);
   map.addSource("forecast", {
     type: "canvas",

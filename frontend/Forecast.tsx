@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { Pause, Play, CloudSun } from "lucide-react";
 import type { Map } from "maplibre-gl";
-import { clock, request, type Plan } from "./trip";
+import { clock, isDemo, request, type Plan } from "./trip";
 import { drawGrid, paintGrid, colors, labels, type Grid } from "./layers";
 
 // Illustrative storm track only. Never feed these display frames into the ranking.
@@ -88,7 +88,7 @@ export function Forecast({
             }}
           >
             <option value="risk">Risk forecast</option>
-            <option value="demo">Storm front</option>
+            {isDemo && <option value="demo">Storm front</option>}
             <option value="off">Layer off</option>
           </select>
         </div>
@@ -130,6 +130,15 @@ export function Forecast({
               ))}
             </div>
             <small role="status">
+              {!isDemo && (
+                <a
+                  href="https://open-meteo.com/"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open-Meteo
+                </a>
+              )}
               {mode === "demo"
                 ? "Simulated storm"
                 : peak === -1

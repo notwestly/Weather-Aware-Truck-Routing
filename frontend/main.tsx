@@ -18,6 +18,7 @@ import "./style.css";
 import {
   clock,
   request,
+  isDemo,
   distance,
   zones,
   localInput,
@@ -52,13 +53,15 @@ function App() {
     point: null,
   });
   const [plan, setPlan] = useState<Plan | undefined>(() =>
-    makePlan({
-      origin: places[0].point!,
-      destination: places[1].point!,
-      load: 35000,
-      interval: 25,
-      departure: utcTime(wall, zone),
-    }),
+    isDemo
+      ? makePlan({
+          origin: places[0].point!,
+          destination: places[1].point!,
+          load: 35000,
+          interval: 25,
+          departure: utcTime(wall, zone),
+        })
+      : undefined,
   );
   const [selected, choose] = useState("B");
   const current = plan?.routes.find((r) => r.id === selected);
@@ -142,8 +145,8 @@ function App() {
   function sample(ph: boolean) {
     reset();
     const i = ph ? 2 : 0;
-    setFrom(places[i]);
-    setTo(places[i + 1]);
+    setFrom(isDemo ? places[i] : { label: places[i].label, point: null });
+    setTo(isDemo ? places[i + 1] : { label: places[i + 1].label, point: null });
     const tz = ph ? "Asia/Manila" : "America/Chicago";
     setZone(tz);
     setWall(localInput(Date.now() + 3600000, tz));
@@ -177,7 +180,9 @@ function App() {
           throw Error("No match for " + p.label + ". Try another address.");
         if (
           items.length > 1 &&
-          items[0].label.toLowerCase() !== p.label.toLowerCase() + ", us"
+          ![p.label.toLowerCase(), p.label.toLowerCase() + ", us"].includes(
+            items[0].label.toLowerCase(),
+          )
         )
           throw Error("Choose a specific search result for " + p.label + ".");
         return items[0];
@@ -215,7 +220,15 @@ function App() {
         <span className="tag">
           <Truck size={16} /> Truck route planner
         </span>
-        <span className="badge">Mock data</span>
+        <a
+          className="badge"
+          href={isDemo ? "./" : "?demo=1"}
+          title={
+            isDemo ? "Switch to live routing" : "Open the simulated example"
+          }
+        >
+          {isDemo ? "Demo · Go live" : "Try demo"}
+        </a>
         <div className="units">
           <button
             onClick={() => setKm(!km)}
@@ -406,7 +419,11 @@ function App() {
             </div>
           </div>
           <div className="actions">
-            <small>Sample trips only · Simulated routes and weather</small>
+            <small>
+              {isDemo
+                ? "Sample trips only · Simulated routes and weather"
+                : "Truck routing by TomTom · Roads only"}
+            </small>
             {error && <p role="alert">{error}</p>}
             <button className="primary" disabled={busy}>
               {busy ? "Checking routes…" : "Find routes"}

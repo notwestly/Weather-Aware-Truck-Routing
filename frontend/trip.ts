@@ -1,5 +1,28 @@
 export type Place = { label: string; point: [number, number] | null };
-export { preview as request } from "./preview";
+import { preview } from "./preview";
+export const isDemo = new URLSearchParams(location.search).get("demo") === "1";
+export async function request<T>(
+  path: string,
+  signal: AbortSignal,
+  body?: unknown,
+): Promise<T> {
+  if (isDemo) return preview<T>(path, signal, body);
+  const r = await fetch("/api/" + path, {
+    signal,
+    ...(body
+      ? {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }
+      : {}),
+  });
+  const data = await r.json().catch(() => null);
+  if (!r.ok || !data)
+    throw Error(data?.error || "Service unavailable. Check the local server.");
+  return data;
+}
+
 export type Checkpoint = {
   point: [number, number];
   miles: number;

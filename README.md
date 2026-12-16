@@ -1,42 +1,54 @@
 # RouteCast
 
-## Drop 4 · Frontend preview
+A one-page React and Django truck planner that compares road routes using weather at estimated arrival times.
 
-This one-page React preview uses local sample data for search, truck paths, risk, recommendations and 49 forecast frames. Only the basemap needs internet access. The routes are schematic and cannot be used for navigation or crossing validation.
+## Run locally on Windows
 
-1. Install Node 22.12+ and run `npm.cmd ci` followed by `npm.cmd run dev`.
-2. Open http://127.0.0.1:5173. Select a route or checkpoint. Play or scrub the simulated forecast from departure through +48 hours.
-3. Use **Edit trip** to switch between Chicago–Indianapolis and Bag-ong Baroy–Marawi City. The US sample starts in Chicago Central time. Switch units in the header and change the spacing to 5, 10, 25 or 50 miles or the equivalent in kilometers.
-4. Use **3D** for a tilted view and the frame icon to fit the trip. On small screens the trip panel collapses below the map.
-
-### Checks
-
-- `npm.cmd run build` checks TypeScript including stylesheet imports and builds the frontend.
-- With Vite running, install the test browser with `.\node_modules\.bin\playwright.cmd install firefox` and run `npm.cmd test`. The Firefox suite blocks the Django API and uses the preview data.
-
-### Earlier drops · backend reference
-
-Django and the provider adapters remain in the repository for integration work. The current interface runs independently. For offline backend tests with Python 3.12:
+Use Node 22.12+ and Python 3.12. From the repository root:
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
-.\.venv\Scripts\python manage.py test
+npm.cmd ci
+.\node_modules\.bin\playwright.cmd install firefox
 ```
 
-For direct API testing, copy `.env.example` to `.env`, configure the TomTom server key locally, then run `.\.venv\Scripts\python manage.py runserver 127.0.0.1:8000`. The existing API accepts intervals of 10, 25 and 50 miles.
+Create `.env` using `.env.example` and set TOMTOM_API_KEY for Search and Routing. Keep it server-side. Run these commands in separate terminals:
 
-### Drop 1
+```powershell
+.\.venv\Scripts\python manage.py runserver 127.0.0.1:8000
+npm.cmd run dev
+```
+
+Open [the live planner](http://127.0.0.1:5173/). The [labeled demo](http://127.0.0.1:5173/?demo=1) uses simulated search, paths, weather and recommendations. It requires only Vite and an internet connection for the basemap. Never use demo geometry for navigation.
+
+## Verification
+
+- `.\.venv\Scripts\python manage.py test` runs backend tests without network access.
+- `npm.cmd run build` checks TypeScript and CSS imports and produces the Vite build.
+- `npm.cmd test` runs Firefox with both servers running, including live provider calls. Use `npm.cmd test -- planner.spec.ts` for demo-only browser checks.
+
+## Drop 5 · Road routing and live weather
+
+- Both TomTom attempts request commercial truck routing and avoid ferries and car trains. The backend rejects returned paths with such sections or incomplete truck-mode coverage. Road bridges and tunnels remain eligible. Provider metadata cannot certify every physical crossing.
+- Choose 5, 10, 25 or 50 miles. The distance switch displays equivalent kilometers. Time entry defaults to Chicago Central time. Changing the zone preserves the instant. Repeated daylight-saving times use the first occurrence. Skipped times are rejected.
+
+## Drop 4 · Frontend preview
+
+- Collapse the planner, select a route or checkpoint, toggle the pitched view, and scrub 49 weather frames. Use **Edit trip** to change cargo and **Try demo** to inspect simulated weather without API usage.
+- The frontend, backend and tests live in separate folders. Generated dependencies and test artifacts stay outside version control.
+
+## Drop 1
 
 Search for a city or street and select an address to center the map. TomTom handles geocoding through Django. MapLibre displays OpenFreeMap tiles with OpenMapTiles and OpenStreetMap attribution. Internet access is required.
 
-### Drop 2
+## Drop 2
 
 Enter an origin and destination, pick search results and choose a future departure in the browser's displayed time zone. TomTom Routing v1 supplies truck geometry, travel time and distance. Cargo is not gross vehicle weight. This planner does not certify vehicle clearance or replace posted road restrictions. Run `.\.venv\Scripts\python manage.py test` for offline API checks.
 
-### Drop 3
+## Drop 3
 
-- The API asks TomTom for two alternatives to the fastest truck route, then retries with shortest routing if necessary. Exact duplicate geometries are removed. Fewer than three routes can be returned. Departure uses the browser's local offset and the API calculates in UTC. Checkpoint popups display the forecast location's time zone when available.
+- The API asks TomTom for two alternatives to the fastest truck route, then retries with shortest routing if necessary. Exact duplicate geometries are removed. Fewer than three routes can be returned. Departure uses the selected time zone and the API calculates in UTC. Checkpoint popups display the forecast location's time zone when available.
 - Checkpoints use road geometry and cumulative TomTom time and distance. Missing progress falls back to uniform elapsed time by distance. Each interval contributes half to each endpoint, including the last short interval.
 - [Open-Meteo](https://open-meteo.com/en/docs) supplies hourly forecasts. Wind is interpolated at the ETA. Rain plus showers and snowfall use the hourly accumulation ending at or just after the ETA. Thresholds use full values, with shared boundaries assigned to the higher class except 1.00 in/hr rain and 3.0 in/hr snow, which remain Severe.
 - Wind changes class at 25, 35, 45 and 55 mph. At 35–<45 mph, loads above 40,000 lb raise the risk to Severe. At 45–<55 mph, loads above 30,000 lb trigger No Travel. Rain changes at 0.10, 0.25, 0.50 and above 1.00 in/hr. Snow changes at 0.5, 1.0, 2.0 and above 3.0 in/hr.

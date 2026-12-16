@@ -19,9 +19,11 @@ def get_json(url, params, service):
         except httpx.HTTPError:
             if attempt:
                 raise ProviderError(f"{service} is unreachable. Try again.") from None
-        time.sleep(.25)
+        time.sleep(0.25)
     if response.status_code != 200:
-        raise ProviderError(f"{service} returned {response.status_code}. Check your request or try later.")
+        raise ProviderError(
+            f"{service} returned {response.status_code}. Check your request or try later."
+        )
     try:
         return response.json()
     except ValueError:
@@ -43,16 +45,26 @@ def search(query):
         found = []
         for item in data.get("results", []):
             addr, pos = item["address"], item["position"]
-            found.append({"label": addr["freeformAddress"] + ", " + addr["countryCode"],
-                          "point": [pos["lon"], pos["lat"]]})
+            found.append(
+                {
+                    "label": addr["freeformAddress"] + ", " + addr["countryCode"],
+                    "point": [pos["lon"], pos["lat"]],
+                }
+            )
         cache.set(key, found, 1800)
     return found
+
 
 def truck_routes(start, end, departure, alternatives=0, preference="fastest"):
     coords = ":".join(f"{lat},{lon}" for lon, lat in (start, end))
     data = tomtom(
         f"routing/1/calculateRoute/{coords}/json",
-        travelMode="truck", maxAlternatives=alternatives, routeType=preference,
+        travelMode="truck",
+        vehicleCommercial="true",
+        avoid=["ferries", "carTrains"],
+        sectionType=["ferry", "carTrain", "travelMode"],
+        maxAlternatives=alternatives,
+        routeType=preference,
         departAt=departure.isoformat().replace("+00:00", "Z"),
         extendedRouteRepresentation=["distance", "travelTime"],
     )

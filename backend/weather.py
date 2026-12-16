@@ -1,12 +1,12 @@
 from bisect import bisect_left
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from math import ceil, isfinite
 
 from django.core.cache import cache
 
-from providers import get_json, ProviderError
+from backend.providers import ProviderError, get_json
 
 WIND = "wind_speed_10m"
 UNITS = {WIND: "mp/h", "rain": "inch", "showers": "inch", "snowfall": "inch"}
@@ -19,31 +19,48 @@ def location(point):
 
 def batch(points, hours):
     try:
-        response = get_json("https://api.open-meteo.com/v1/forecast", {
-            "longitude": ",".join(str(x) for x, y in points),
-            "latitude": ",".join(str(y) for x, y in points),
-            "wind_speed_unit": "mph", "precipitation_unit": "inch",
-            "timeformat": "unixtime", "timezone": "auto", "forecast_hours": hours,
-            "hourly": ",".join(UNITS),
-        }, "Open-Meteo")
+        response = get_json(
+            "https://api.open-meteo.com/v1/forecast",
+            {
+                "longitude": ",".join(str(x) for x, y in points),
+                "latitude": ",".join(str(y) for x, y in points),
+                "wind_speed_unit": "mph",
+                "precipitation_unit": "inch",
+                "timeformat": "unixtime",
+                "timezone": "auto",
+                "forecast_hours": hours,
+                "hourly": ",".join(UNITS),
+            },
+            "Open-Meteo",
+        )
     except ProviderError:
         return {}
     rows = response if isinstance(response, list) else [response]
     if len(rows) != len(points):
         return {}
-    return {p: row for p, row in zip(points, rows)
-            if all(row.get("hourly_units", {}).get(k) == v for k, v in UNITS.items())}
+    return {
+        p: row
+        for p, row in zip(points, rows)
+        if all(row.get("hourly_units", {}).get(k) == v for k, v in UNITS.items())
+    }
 
 
 def forecasts(points, end):
-    now = datetime.now(timezone.utc)
-    hours = min(384, max(72, ceil((end-now).total_seconds()/3600)+3))
-    keys = {location(p): f"windRainShowersSnow-mph-in:{now:%Y%m%d%H}:{hours}:{location(p)[0]}:{location(p)[1]}"
-            for p in points}
+    now = datetime.now(UTC)
+    hours = min(384, max(72, ceil((end - now).total_seconds() / 3600) + 3))
+    keys = {
+        location(
+            p
+        ): f"windRainShowersSnow-mph-in:{now:%Y%m%d%H}:{hours}:{location(p)[0]}:{location(p)[1]}"
+        for p in points
+    }
     cached = cache.get_many(keys.values())
     result = {p: cached[k] for p, k in keys.items() if k in cached}
     missing = [p for p in keys if p not in result]
-    jobs = [POOL.submit(batch, missing[i:i+32], hours) for i in range(0, len(missing), 32)]
+    jobs = [
+        POOL.submit(batch, missing[i : i + 32], hours)
+        for i in range(0, len(missing), 32)
+    ]
     for job in jobs:
         fresh = job.result()
         result.update(fresh)
@@ -68,11 +85,11 @@ def measure(row, eta):
 
     wind = value(WIND)
     if times[j] != ts:
-        left = value(WIND, j-1) if j and times[j]-times[j-1] == 3600 else None
+        left = value(WIND, j - 1) if j and times[j] - times[j - 1] == 3600 else None
         if left is None or wind is None:
             wind = None
         else:
-            wind = left + (wind-left) * ((ts-times[j-1])/3600)
+            wind = left + (wind - left) * ((ts - times[j - 1]) / 3600)
     rain, showers = value("rain"), value("showers")
     liquid = None
     if rain is not None and showers is not None:

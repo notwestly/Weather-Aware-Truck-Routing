@@ -1,0 +1,135 @@
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+from django.core.cache import cache
+from django.urls import path
+from django.utils.dateparse import parse_datetime
+from rest_framework import serializers
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+
+from backend.geometry import grid
+from backend.providers import ProviderError, search
+from backend.risk import recommend, risk, summarize
+from backend.routing import NoRoadRoute, alternatives
+from backend.weather import forecasts, location, measure
+
+
+@api_view(["GET"])
+def geocode(request):
+    q = request.query_params.get("q", "").strip()
+    if not 2 <= len(q) <= 120:
+        return Response(
+            {"error": "Enter a city or address (2–120 characters)."}, status=400
+        )
+    try:
+        return Response(search(q))
+    except ProviderError as exc:
+        return Response({"error": str(exc)}, status=502)
+
+
+class Trip(serializers.Serializer):
+    origin = serializers.ListField(
+        child=serializers.FloatField(), min_length=2, max_length=2
+    )
+    destination = serializers.ListField(
+        child=serializers.FloatField(), min_length=2, max_length=2
+    )
+    load = serializers.IntegerField(min_value=0)
+    interval = serializers.ChoiceField([5, 10, 25, 50], default=25)
+    departure = serializers.CharField()
+
+    def validate(self, attrs):
+        for point in [attrs["origin"], attrs["destination"]]:
+            if not (-180 <= point[0] <= 180 and -90 <= point[1] <= 90):
+                raise serializers.ValidationError("Invalid coordinates.")
+        if attrs["origin"] == attrs["destination"]:
+            raise serializers.ValidationError("Choose two different locations.")
+        try:
+            date = parse_datetime(attrs["departure"])
+        except ValueError:
+            date = None
+        if not date or not date.tzinfo:
+            raise serializers.ValidationError(
+                "Include your time zone in the departure."
+            )
+        attrs["departure"] = date.astimezone(UTC)
+        if attrs["departure"] <= datetime.now(UTC):
+            raise serializers.ValidationError("Choose a future departure.")
+        return attrs
+
+
+@api_view(["POST"])
+def plan(request):
+    form = Trip(data=request.data)
+    if not form.is_valid():
+        return Response({"error": str(next(iter(form.errors.values()))[0])}, status=400)
+    trip = form.validated_data
+    departure = trip["departure"]
+    try:
+        routes, warnings = alternatives(trip)
+    except NoRoadRoute as exc:
+        return Response({"error": str(exc)}, status=422)
+    except ProviderError as exc:
+        return Response({"error": str(exc)}, status=502)
+    end = departure + timedelta(seconds=max(r["seconds"] for r in routes))
+    series = forecasts([c["point"] for r in routes for c in r["checkpoints"]], end)
+    for route in routes:
+        for c in route["checkpoints"]:
+            eta = departure + timedelta(seconds=c["seconds"])
+            row = series.get(location(c["point"]), {})
+            wind, rain, snow = measure(row, eta)
+            level, reason = risk(wind, rain, snow, trip["load"])
+            c.update(
+                eta=eta.isoformat(),
+                zone=row.get("timezone", "UTC"),
+                wind=wind,
+                rain=rain,
+                snow=snow,
+                risk=level,
+                reason=reason,
+            )
+        summarize(route)
+    recommended, reason = recommend(routes)
+    plan_id = uuid4().hex
+    cache.set("trip:" + plan_id, (*grid(routes), departure, trip["load"]), 1800)
+    return Response(
+        {
+            "id": plan_id,
+            "routes": routes,
+            "recommended": recommended,
+            "reason": reason,
+            "warnings": warnings,
+            "departure": departure.isoformat(),
+        }
+    )
+
+
+@api_view(["GET"])
+def corridor(request, plan_id):
+    saved = cache.get("trip:" + plan_id)
+    if not saved:
+        return Response({"error": "Plan expired. Find routes again."}, status=410)
+    cells, size, start, load = saved
+    series = forecasts(cells, start + timedelta(hours=48))
+    frames = []
+    values = {"wind": [], "rain": [], "snow": []}
+    for hour in range(49):
+        eta = start + timedelta(hours=hour)
+        observations = [measure(series.get(location(p), {}), eta) for p in cells]
+        frames.append([risk(*conditions, load)[0] for conditions in observations])
+        for i, rows in enumerate(values.values()):
+            rows.append(
+                [
+                    round(row[i], 4) if row[i] is not None else None
+                    for row in observations
+                ]
+            )
+    return Response({"cells": cells, "size": size, "frames": frames, "values": values})
+
+
+urlpatterns = [
+    path("api/search", geocode),
+    path("api/plan", plan),
+    path("api/plans/<str:plan_id>/corridor", corridor),
+]
