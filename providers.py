@@ -47,3 +47,15 @@ def search(query):
                           "point": [pos["lon"], pos["lat"]]})
         cache.set(key, found, 1800)
     return found
+
+def truck_routes(start, end, departure, alternatives=0, preference="fastest"):
+    coords = ":".join(f"{lat},{lon}" for lon, lat in (start, end))
+    data = tomtom(
+        f"routing/1/calculateRoute/{coords}/json",
+        travelMode="truck", maxAlternatives=alternatives, routeType=preference,
+        departAt=departure.isoformat().replace("+00:00", "Z"),
+        extendedRouteRepresentation=["distance", "travelTime"],
+    )
+    if not data.get("routes"):
+        raise ProviderError("No truck route found. Check the two addresses.")
+    return data["routes"]

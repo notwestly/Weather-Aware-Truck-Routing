@@ -24,3 +24,7 @@ Open http://127.0.0.1:5173. Run `npm.cmd run build` for TypeScript and productio
 ## Phase 1
 
 Search for a city or street and select an address to center the map. TomTom handles geocoding through Django. MapLibre displays OpenFreeMap tiles with OpenMapTiles and OpenStreetMap attribution. Internet access is required.
+
+## Phase 2
+
+Enter an origin and destination, pick search results and choose a future departure in the browser's displayed time zone. TomTom Routing v1 supplies truck geometry, travel time and distance. Cargo is not gross vehicle weight. This planner does not certify vehicle clearance or replace posted road restrictions. Run `.\.venv\Scripts\python manage.py test` for offline API checks.

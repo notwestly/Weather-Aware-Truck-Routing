@@ -91,3 +91,68 @@ button:hover {
   margin: 0 20px 16px;
   color: #9c3712;
 }
+
+header small {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  letter-spacing: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: #cae3db;
+}
+.places {
+  position: relative;
+  display: grid;
+  gap: 13px;
+}
+.swap {
+  position: absolute;
+  right: 8px;
+  top: 56px;
+  padding: 6px;
+  display: flex;
+  color: #076e69;
+  box-shadow: 0 2px 4px #07303012;
+}
+.matches:not(:empty) {
+  padding: 6px;
+  border: 1px solid #dbe4de;
+  border-radius: 10px;
+  background: white;
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  box-shadow: 0 6px 12px #0c393915;
+}
+.summary {
+  margin: 0 18px 16px;
+  padding: 16px;
+  border: 1px solid #accdc6;
+  background: #f0f9f6;
+  border-radius: 12px;
+  font-size: 14px;
+}
+.summary b {
+  float: right;
+}
+.summary div {
+  margin-top: 8px;
+  font-size: 13px;
+}
+@media (max-width: 739px) {
+  aside {
+    left: 10px;
+    top: 10px;
+    max-height: 46dvh;
+  }
+  header {
+    padding: 12px 15px;
+  }
+  form {
+    padding: 12px;
+    gap: 9px;
+  }
+}
