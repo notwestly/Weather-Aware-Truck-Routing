@@ -241,12 +241,62 @@ export function fitTrip(map: RoadMap, plan: Plan, tilt: boolean) {
     });
 }
 
-const layouts = new WeakMap<Grid, ReturnType<typeof createLayout>>();
+export function checkGrid(grid: Grid) {
+  const validPair = (p: number[]) =>
+    Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
+  const invalid = () => {
+    throw Error("Incomplete corridor forecast.");
+  };
+  if (
+    !Array.isArray(grid?.cells) ||
+    !grid.cells.length ||
+    grid.cells.length > 4096 ||
+    !grid.cells.every(
+      (p) => validPair(p) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90,
+    ) ||
+    !validPair(grid.size) ||
+    grid.size.some((d) => d <= 0)
+  )
+    invalid();
+  const matrix = (
+    rows: (number | null)[][],
+    valid: (n: number | null) => boolean,
+  ) =>
+    Array.isArray(rows) &&
+    rows.length === 49 &&
+    rows.every(
+      (row) =>
+        Array.isArray(row) &&
+        row.length === grid.cells.length &&
+        row.every(valid),
+    );
+  if (
+    !matrix(
+      grid.frames,
+      (n) => n !== null && Number.isInteger(n) && n >= -1 && n <= 4,
+    )
+  )
+    invalid();
+  if (
+    grid.values &&
+    !["wind", "rain", "snow"].every((k) =>
+      matrix(
+        grid.values![k],
+        (n) => n === null || (Number.isFinite(n) && n >= 0),
+      ),
+    )
+  )
+    invalid();
+  layout(grid);
+  return grid;
+}
+
+const layouts = new WeakMap<Grid["cells"], ReturnType<typeof createLayout>>();
 function layout(grid: Grid) {
-  let value = layouts.get(grid);
+  let value = layouts.get(grid.cells);
   if (!value) {
     value = createLayout(grid);
-    layouts.set(grid, value);
+    layouts.set(grid.cells, value);
   }
   return value;
 }
@@ -263,6 +313,13 @@ function createLayout(grid: Grid) {
     north = Math.max(...ys) + dy;
   const cols = 1 + Math.round((east - west) / dx),
     rows = 1 + Math.round((north - south) / dy);
+  if (
+    !Number.isFinite(cols * rows) ||
+    cols > 512 ||
+    rows > 512 ||
+    cols * rows > 65536
+  )
+    throw Error("Weather grid exceeds the display limit.");
   const index = new Int32Array(cols * rows).fill(-1);
   grid.cells.forEach(([x, y], i) => {
     index[Math.round((north - y) / dy) * cols + Math.round((x - west) / dx)] =
@@ -313,7 +370,12 @@ function raster(grid: Grid, hour: number) {
     }
   return img;
 }
-export function paintGrid(map: RoadMap, grid: Grid, hour: number) {
+export function paintGrid(
+  map: RoadMap,
+  grid: Grid,
+  hour: number,
+  mode: string,
+) {
   const source = map.getSource<maplibregl.CanvasSource>("forecast");
   if (!source) return;
   source.getCanvas().getContext("2d")!.putImageData(raster(grid, hour), 0, 0);
@@ -321,14 +383,14 @@ export function paintGrid(map: RoadMap, grid: Grid, hour: number) {
   source.pause();
   map.triggerRepaint();
   map.getContainer().dataset.hour = String(hour);
+  map.getContainer().dataset.layer = mode;
 }
 export function drawGrid(map: RoadMap, grid: Grid) {
   const { west: w, south: s, east: e, north: n } = layout(grid);
   const canvas = document.createElement("canvas");
-  const image = raster(grid, 0);
-  canvas.width = image.width;
-  canvas.height = image.height;
-  canvas.getContext("2d")!.putImageData(image, 0, 0);
+  const { cols, rows } = layout(grid);
+  canvas.width = (cols - 1) * 7;
+  canvas.height = (rows - 1) * 7;
   map.addSource("forecast", {
     type: "canvas",
     canvas,
@@ -353,6 +415,8 @@ export function drawGrid(map: RoadMap, grid: Grid) {
     first?.id,
   );
   return () => {
+    delete map.getContainer().dataset.hour;
+    delete map.getContainer().dataset.layer;
     map.removeLayer("forecast");
     map.removeSource("forecast");
   };

@@ -92,10 +92,16 @@ for (const name of ["Chicago", "Sominot – Marawi"]) {
       return times;
     });
     console.log("Input to canvas update (ms)", durations);
+    await page.getByLabel("Play forecast").click();
     for (const field of ["rain", "snow", "wind"]) {
+      const startHour = await slider.inputValue();
       await page.getByLabel("Weather layer").selectOption(field);
+      await expect(page.getByLabel("Pause forecast")).toBeVisible();
+      await expect(slider).not.toHaveValue(startHour);
+      await expect(page.locator(".map")).toHaveAttribute("data-layer", field);
       await expect(page.getByRole("status")).toContainText(/Peak|unavailable/);
     }
+    await page.getByLabel("Pause forecast").click();
     await page.waitForTimeout(400);
     await page.screenshot({ path: "tmp/wind-" + name.slice(0, 2) + ".png" });
     await page.getByLabel("Show weather").click();

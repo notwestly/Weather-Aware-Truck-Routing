@@ -291,3 +291,35 @@ test("unreachable map style offers retry without losing the trip", async ({
   await expect(page.getByLabel("Toggle 3D")).toBeEnabled({ timeout: 25000 });
   await expect(page.locator(".endpoint")).toHaveCount(2);
 });
+
+test("playback continues across layers, wraps at 48h, and stops when hidden", async ({
+  page,
+}) => {
+  await page.goto("/?demo=1");
+  const layer = page.getByLabel("Weather layer"),
+    slider = page.getByLabel("Forecast hour");
+  await expect(slider).toBeVisible({ timeout: 20000 });
+  const cards = await page.locator(".summary").allTextContents();
+  await slider.fill("48");
+  await page.getByLabel("Play forecast").click();
+  await expect(slider).toHaveValue("0", { timeout: 2500 });
+  for (const mode of ["demo", "wind", "rain", "snow", "risk", "rain"]) {
+    const before = await slider.inputValue();
+    await layer.selectOption(mode);
+    await expect(page.getByLabel("Pause forecast")).toBeVisible({
+      timeout: 1000,
+    });
+    await expect(slider).not.toHaveValue(before, { timeout: 2300 });
+    await expect(page.locator(".map")).toHaveAttribute("data-layer", mode);
+    await expect(page.locator(".summary")).toHaveText(cards);
+  }
+  await page.getByLabel("Show weather").click();
+  await expect(slider).toBeHidden();
+  await page.getByLabel("Show weather").click();
+  await expect(layer).toHaveValue("rain");
+  await expect(page.getByLabel("Play forecast")).toBeVisible();
+  await page.getByLabel("Play forecast").click();
+  await slider.fill("31");
+  await expect(page.getByLabel("Play forecast")).toBeVisible();
+  await expect(slider).toHaveValue("31");
+});

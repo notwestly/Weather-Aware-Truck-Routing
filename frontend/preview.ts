@@ -255,7 +255,19 @@ export function mockGrid(ph: boolean): Grid {
       return dist < 1.7 ? 4 : dist < 4 ? 3 : dist < 6 ? 2 : dist < 9 ? 1 : 0;
     }),
   );
-  return { frames, cells, size };
+  // Illustrative weather channels for testing playback without contacting providers.
+  const readings = (levels: number[]) =>
+    frames.map((row) => row.map((r) => levels[r]));
+  return {
+    frames,
+    cells,
+    size,
+    values: {
+      wind: readings([8, 27, 39, 48, 57]),
+      rain: readings([0, 0.12, 0.32, 0.68, 1.1]),
+      snow: readings(ph ? [0, 0, 0, 0, 0] : [0, 0.6, 1.3, 2.4, 3.2]),
+    },
+  };
 }
 
 export async function preview<T>(

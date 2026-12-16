@@ -1,8 +1,15 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Pause, Play, CloudSun } from "lucide-react";
-import type { Map } from "maplibre-gl";
+import type { Map as RoadMap } from "maplibre-gl";
 import { clock, isDemo, request, type Plan } from "./trip";
-import { drawGrid, paintGrid, colors, labels, type Grid } from "./layers";
+import {
+  drawGrid,
+  paintGrid,
+  checkGrid,
+  colors,
+  labels,
+  type Grid,
+} from "./layers";
 
 const scales: Record<
   string,
@@ -69,7 +76,7 @@ export function Forecast({
   plan,
   zone,
 }: {
-  map: Map;
+  map: RoadMap;
   plan: Plan;
   zone: string;
 }) {
@@ -78,30 +85,65 @@ export function Forecast({
   const [failure, setFailure] = useState("");
   const [mode, modeSet] = useState("risk");
   const [playing, play] = useState(false);
-  const grid = useMemo(
-    () => data && (mode === "demo" ? demo(data) : intensity(data, mode)),
-    [data, mode],
-  );
+  const lastMode = useRef("risk");
+  const [retry, setRetry] = useState(0);
+  const channels = useMemo(() => new Map<string, Grid>(), [data]);
+  const grid = useMemo(() => {
+    if (!data || mode === "off") return data;
+    if (!channels.has(mode))
+      channels.set(mode, mode === "demo" ? demo(data) : intensity(data, mode));
+    return channels.get(mode)!;
+  }, [data, mode, channels]);
+  function selectLayer(next: string) {
+    if (next === "off") {
+      lastMode.current = mode;
+      play(false);
+    }
+    modeSet(next);
+  }
+  function overlayError() {
+    play(false);
+    setData(undefined);
+    setFailure("Weather overlay unavailable.");
+  }
   useEffect(() => {
     const ctrl = new AbortController();
     request<Grid>("plans/" + plan.id + "/corridor", ctrl.signal)
-      .then(setData)
+      .then((result) => {
+        if (!ctrl.signal.aborted) setData(checkGrid(result));
+      })
       .catch((e) => {
         if (!ctrl.signal.aborted) setFailure(e.message);
       });
     return () => ctrl.abort();
-  }, [plan]);
+  }, [plan, retry]);
+  // The canvas belongs to the corridor. Changing channels only updates its pixels.
   useEffect(() => {
-    if (grid) return drawGrid(map, grid);
-  }, [grid, map]);
+    if (!data) return;
+    try {
+      return drawGrid(map, data);
+    } catch {
+      overlayError();
+    }
+  }, [data, map]);
+  const visible = mode !== "off";
   useEffect(() => {
-    if (!grid) return;
-    map.setLayoutProperty(
-      "forecast",
-      "visibility",
-      mode === "off" ? "none" : "visible",
-    );
-    const id = requestAnimationFrame(() => paintGrid(map, grid, hour));
+    if (data && map.getLayer("forecast"))
+      map.setLayoutProperty(
+        "forecast",
+        "visibility",
+        visible ? "visible" : "none",
+      );
+  }, [data, map, visible]);
+  useEffect(() => {
+    if (!grid || mode === "off") return;
+    const id = requestAnimationFrame(() => {
+      try {
+        paintGrid(map, grid, hour, mode);
+      } catch {
+        overlayError();
+      }
+    });
     return () => cancelAnimationFrame(id);
   }, [grid, hour, map, mode]);
   useEffect(() => {
@@ -109,6 +151,21 @@ export function Forecast({
     const timer = setInterval(() => setHour((h) => (h + 1) % 49), 650);
     return () => clearInterval(timer);
   }, [playing]);
+  if (failure)
+    return (
+      <section className="forecast row" aria-label="Weather forecast">
+        <span role="alert">{failure}</span>
+        <button
+          className="edit"
+          onClick={() => {
+            setFailure("");
+            setRetry((n) => n + 1);
+          }}
+        >
+          Retry weather
+        </button>
+      </section>
+    );
   const when = clock(
     new Date(+new Date(plan.departure) + hour * 3600000).toISOString(),
     zone,
@@ -129,8 +186,7 @@ export function Forecast({
             aria-label="Show weather"
             aria-pressed={mode !== "off"}
             onClick={() => {
-              modeSet(mode === "off" ? "risk" : "off");
-              play(false);
+              selectLayer(mode === "off" ? lastMode.current : "off");
             }}
           >
             <CloudSun size={17} />
@@ -140,8 +196,7 @@ export function Forecast({
             aria-label="Weather layer"
             value={mode}
             onChange={(e) => {
-              modeSet(e.target.value);
-              play(false);
+              selectLayer(e.target.value);
             }}
           >
             <option value="risk">Risk forecast</option>
@@ -156,7 +211,7 @@ export function Forecast({
           </select>
         </div>
         <strong>
-          {grid ? "+" + hour + "h · " + when : failure || "Loading forecast…"}
+          {grid ? "+" + hour + "h · " + when : "Loading forecast…"}
         </strong>
       </div>
       {grid && mode !== "off" && (
