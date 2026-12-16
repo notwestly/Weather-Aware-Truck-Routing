@@ -68,7 +68,7 @@ export const zones = [
     ...Intl.supportedValuesOf("timeZone"),
   ]),
 ];
-export const intervals = [5, 10, 25, 50];
+export const spacingMarks = { mi: [0, 5, 10, 25, 50], km: [0, 10, 16, 40, 80] };
 export const distance = (miles: number, km: boolean) =>
   (miles * (km ? 1.609344 : 1)).toFixed(1) + (km ? " km" : " mi");
 export const clock = (iso: string, zone: string) =>

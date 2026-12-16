@@ -12,16 +12,29 @@ for (const name of ["Chicago", "Sominot – Marawi"]) {
       if (r.url().includes("/api/")) calls++;
     });
     await page.goto("/");
-    await page.getByRole("button", { name, exact: true }).click();
-    if (name !== "Chicago") await page.getByLabel("Checkpoints").press("Home");
+    if (name === "Chicago") {
+      await page.getByLabel("Load (lb)").fill("35000");
+      await page.getByRole("button", { name: "25 mi", exact: true }).click();
+    } else {
+      for (const [input, value] of [
+        ["Origin", "Bag-ong Baroy, Sominot, PH"],
+        ["Destination", "Marawi City, PH"],
+      ]) {
+        await page.getByLabel(input).fill(value);
+        await page.locator(".result").first().click();
+      }
+    }
+    const corridorRequest = page.waitForResponse((r) =>
+      r.url().endsWith("/corridor"),
+    );
     const planRequest = page.waitForResponse((r) => r.url().endsWith("/plan"));
-    await page.getByText("Find routes").click();
+    await page
+      .getByRole("button", { name: "Find routes", exact: true })
+      .click();
     const response = await planRequest;
     const plan = (await response.json()) as Plan;
     expect(response.ok(), JSON.stringify(plan).slice(0, 100)).toBeTruthy();
-    const corridor = await page.waitForResponse((r) =>
-      r.url().endsWith("/corridor"),
-    );
+    const corridor = await corridorRequest;
     const grid = (await corridor.json()) as Grid;
     expect(grid.frames).toHaveLength(49);
     expect(grid.values?.wind).toHaveLength(49);

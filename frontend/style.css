@@ -73,9 +73,7 @@ header,
 .legend,
 .legend span,
 .tools,
-.samples,
 .primary,
-.spacing > div,
 .spacing label {
   display: flex;
   align-items: center;
@@ -129,7 +127,6 @@ aside {
 }
 .panelTitle,
 .row,
-.spacing > div,
 .spacing label {
   justify-content: space-between;
 }
@@ -174,23 +171,54 @@ form {
 .fields > * {
   flex: none;
 }
-.samples {
-  gap: 3px;
-  background: #eef3f5;
-  padding: 3px;
-  border-radius: 9px;
-}
-.samples button {
-  flex: auto;
-  background: none;
-  padding: 7px 4px;
-  font-size: 12px;
-  color: #526978;
-}
-.samples [aria-pressed="true"] {
-  background: white;
+.recent,
+.clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   color: var(--accent);
-  box-shadow: 0 1px 3px #132d411c;
+  font-size: 12px;
+  padding: 6px;
+}
+.recent:hover,
+.clear:hover,
+.recall:hover {
+  background: #e9f6f2;
+  filter: none;
+}
+.tripList {
+  margin: 0;
+  padding: 12px;
+  width: min(285px, calc(100vw - 16px));
+  overflow: auto;
+  color: var(--navy);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 6px 22px #112b4026;
+}
+.tripList .row {
+  min-height: 26px;
+}
+.tripList small {
+  display: block;
+  margin: 6px 0 0;
+}
+.recall {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 15px 1fr;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  font-size: 12px;
+  padding: 10px 4px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  border-top: 1px solid #eaf0f2;
+  border-radius: 4px;
+}
+.recall svg {
+  color: var(--accent);
 }
 .places {
   display: grid;
@@ -257,14 +285,103 @@ select:focus {
 .spacing b {
   color: var(--accent);
 }
-.spacing button {
-  font-size: 11px;
-  padding: 1px 4px;
-  color: #56707e;
+.spacing b {
+  font-variant-numeric: tabular-nums;
 }
-.spacing button[aria-pressed="true"] {
+.track {
+  position: relative;
+  margin-top: 2px;
+}
+.rail,
+.marks {
+  margin: 0 12px;
+}
+.rail {
+  inset: calc(50% - 2px) 0 auto;
+  height: 4px;
+  position: absolute;
+  background: linear-gradient(
+    90deg,
+    var(--accent) var(--pos),
+    #ccdde1 var(--pos)
+  );
+  border-radius: 4px;
+  pointer-events: none;
+}
+.rail i {
+  position: absolute;
+  left: var(--pos);
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 9px;
+  height: 9px;
+  background: #fff;
+  border: 2px solid #87a5b1;
+  border-radius: 50%;
+}
+.rail .filled {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.track #interval {
+  appearance: none;
+  position: relative;
+  width: calc(100% - 8px);
+  margin-inline: 4px;
+  height: 26px;
+}
+.track input::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow:
+    0 0 0 1px var(--accent),
+    0 2px 4px #15293b47;
+}
+.track input::-moz-range-track {
+  background: transparent;
+}
+.track input::-moz-range-progress {
+  background: transparent;
+}
+.track input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow:
+    0 0 0 1px var(--accent),
+    0 2px 4px #15293b47;
+}
+.marks {
+  position: relative;
+  height: 24px;
+}
+.marks button {
+  position: absolute;
+  left: var(--pos);
+  transform: translateX(-50%);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: #496573;
+}
+.marks button:nth-child(2) {
+  left: max(24px, min(var(--pos), 10%));
+}
+.marks button:nth-child(3) {
+  left: max(48px, var(--pos));
+}
+.marks button[aria-pressed="true"] {
   color: var(--accent);
-  font-weight: 800;
+  background: #def3ec;
+  font-weight: 760;
 }
 input[type="range"] {
   padding: 0;

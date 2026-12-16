@@ -79,7 +79,8 @@ for (const [name, width, height] of [
       "America/Los_Angeles",
     );
     if (name === "mobile") {
-      await page.getByText("Sominot – Marawi").click();
+      await page.getByLabel("Origin").fill("Bag-ong Baroy, Sominot, PH");
+      await page.getByLabel("Destination").fill("Marawi City, PH");
       await expect(page.getByLabel("Time zone")).toHaveValue(
         "America/Los_Angeles",
       );
@@ -89,11 +90,13 @@ for (const [name, width, height] of [
       await page.getByRole("button", { name: "km", exact: true }).click();
       await page.getByRole("button", { name: "kg", exact: true }).click();
       await page.keyboard.press("Escape");
-      await expect(page.getByLabel("Load (kg)")).toHaveValue("15875.73295");
+      await expect(page.getByLabel("Load (kg)")).toHaveValue("4535.9237");
       await page.getByLabel("Checkpoints").press("Home");
-      await expect(page.getByText("Every 8.0 km")).toBeVisible();
+      await expect(page.getByText("Auto · 10 km")).toBeVisible();
     }
-    await page.getByText("Find routes").click();
+    await page
+      .getByRole("button", { name: "Find routes", exact: true })
+      .click();
     await expect(page.locator(".summary")).toHaveCount(3);
     const slider = page.getByLabel("Forecast hour");
     await expect(slider).toBeVisible();
@@ -163,7 +166,7 @@ test("inspect checkpoints and verify forecast repaint", async ({ page }) => {
   await page.getByLabel("Swap locations").click();
   await expect(page.getByLabel("Destination")).toHaveValue(/Chicago/);
   await page.getByLabel("Time zone").selectOption("UTC");
-  await page.getByText("Find routes").click();
+  await page.getByRole("button", { name: "Find routes", exact: true }).click();
   await expect(page.locator(".summary").first()).toContainText(/UTC/);
 });
 
@@ -183,8 +186,92 @@ test("time zone round trip, DST gap, and switching units twice", async ({
   for (const name of ["kg", "km", "lb", "mi"])
     await page.getByRole("button", { name, exact: true }).click();
   await page.keyboard.press("Escape");
-  await expect(page.getByLabel("Load (lb)")).toHaveValue("35000");
+  await expect(page.getByLabel("Load (lb)")).toHaveValue("10000");
   await when.fill("2027-03-14T02:30");
-  await page.getByText("Find routes").click();
+  await page.getByRole("button", { name: "Find routes", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("daylight saving");
+});
+
+test("checkpoint rail supports every whole unit, presets and drag", async ({
+  page,
+}) => {
+  await page.goto("/?demo=1");
+  await page.getByText("Edit trip").click();
+  const slider = page.getByLabel("Checkpoints");
+  for (const [unit, marks] of [
+    ["mi", [0, 5, 10, 25, 50]],
+    ["km", [0, 10, 16, 40, 80]],
+  ] as const) {
+    if (unit === "km") {
+      await page.getByRole("button", { name: "Units", exact: true }).click();
+      await page.getByRole("button", { name: "km", exact: true }).click();
+      await page.keyboard.press("Escape");
+    }
+    await expect(slider).toHaveValue("0");
+    await slider.press("ArrowRight");
+    await expect(slider).toHaveValue(String(marks[1]));
+    await slider.press("ArrowLeft");
+    await expect(slider).toHaveValue("0");
+    await expect(page.locator(".marks button")).toHaveText(marks.map(String));
+    for (const n of marks.slice(1)) {
+      await page
+        .getByRole("button", { name: n + " " + unit, exact: true })
+        .click();
+      await expect(slider).toHaveValue(String(n));
+      await expect(page.locator(".spacing b")).toHaveText(
+        "Every " + n + " " + unit,
+      );
+    }
+    await slider.press("ArrowLeft");
+    await expect(slider).toHaveValue(String(marks[4] - 1));
+    await slider.press("Home");
+    const r = (await slider.boundingBox())!;
+    await page.mouse.move(r.x + 8, r.y + r.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(r.x + 8 + (r.width - 16) * 0.66, r.y + r.height / 2, {
+      steps: 8,
+    });
+    await page.mouse.up();
+    expect(
+      Math.abs(Number(await slider.inputValue()) - marks[4] * 0.66),
+    ).toBeLessThan(2);
+    await slider.fill("17");
+    await expect(page.locator(".spacing b")).toHaveText("Every 17 " + unit);
+  }
+});
+
+test("recent trips keep successful endpoints only and can be cleared", async ({
+  page,
+}) => {
+  await page.goto("/?demo=1");
+  const edit = page.getByText("Edit trip");
+  await edit.click();
+  const recent = page.getByRole("button", { name: "Recent trips" });
+  await recent.click();
+  await expect(page.getByText(/Trips will appear/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  const find = page.getByRole("button", { name: "Find routes", exact: true });
+  await find.click();
+  await edit.click();
+  await find.click();
+  await edit.click();
+  await page.getByLabel("Swap locations").click();
+  await find.click();
+  await page.reload();
+  await edit.click();
+  await recent.click();
+  const choices = page.locator(".recall");
+  await expect(choices).toHaveCount(2);
+  await expect(choices.first()).toContainText(/^Indianapolis/);
+  await choices.first().click();
+  await expect(page.getByLabel("Origin")).toHaveValue(/Indianapolis/);
+  await expect(page.getByLabel("Destination")).toHaveValue(/Chicago/);
+  await expect(find).toBeVisible();
+  await recent.click();
+  await page.getByRole("button", { name: "Clear all" }).click();
+  await expect(choices).toHaveCount(0);
+  await page.reload();
+  await edit.click();
+  await recent.click();
+  await expect(choices).toHaveCount(0);
 });

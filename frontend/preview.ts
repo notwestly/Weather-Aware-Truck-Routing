@@ -7,6 +7,7 @@ type Input = {
   destination: Point;
   load: number;
   interval: number;
+  interval_unit?: "mi" | "km";
   departure: string;
 };
 export const places: Place[] = [
@@ -129,7 +130,9 @@ const mindanao: Point[][] = [
 ];
 
 function route(input: Input, index: number): Line {
-  const { origin: a, destination: b, load, interval, departure } = input;
+  const { origin: a, destination: b, load, departure } = input;
+  const interval =
+    input.interval / (input.interval_unit === "km" ? 1.609344 : 1);
   const ph = a[0] > 0;
   const via = (ph ? mindanao : indiana)[index];
   const points = [a, ...(a[0] < b[0] ? via : [...via].reverse()), b];

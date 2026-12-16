@@ -26,10 +26,11 @@ import {
   zones,
   localInput,
   utcTime,
-  intervals,
+  spacingMarks,
   type Place,
   type Plan,
 } from "./trip";
+import { CheckpointSlider, RecentTrips, useTripHistory } from "./TripControls";
 import { LocationField } from "./LocationField";
 import { Forecast } from "./Forecast";
 import { colors, labels, drawRoutes, emphasize, fitTrip } from "./layers";
@@ -50,8 +51,10 @@ function App() {
   );
   const [kg, setKg] = useState(false);
   const [km, setKm] = useState(false);
-  const [weight, setWeight] = useState("35000");
-  const [step, setStep] = useState(2);
+  const [weight, setWeight] = useState("10000");
+  const [spacing, setSpacing] = useState({ mi: 0, km: 0 });
+  const unit = km ? "km" : "mi";
+  const history = useTripHistory();
   const [collapsed, collapse] = useState(false);
   const [tilt, setTilt] = useState(false);
   const [error, setError] = useState("");
@@ -68,8 +71,8 @@ function App() {
       ? makePlan({
           origin: places[0].point!,
           destination: places[1].point!,
-          load: 35000,
-          interval: 25,
+          load: 10000,
+          interval: spacingMarks.mi[1],
           departure: utcTime(wall, zone),
         })
       : undefined,
@@ -153,18 +156,18 @@ function App() {
     observer.observe(map.getContainer());
     return () => observer.disconnect();
   }, [map, plan, tilt]);
-  function sample(ph: boolean) {
+  function recall([a, b]: [Place, Place]) {
     reset();
-    const i = ph ? 2 : 0;
-    setFrom(isDemo ? places[i] : { label: places[i].label, point: null });
-    setTo(isDemo ? places[i + 1] : { label: places[i + 1].label, point: null });
-
+    setFrom(a);
+    setTo(b);
+    setWall(localInput(Date.now() + 3600000, zone));
     pin.current?.remove();
-    map?.easeTo({
-      center: ph ? [123.85, 7.96] : [-87.1, 40.85],
-      zoom: ph ? 8.7 : 6.55,
-      duration: 250,
-    });
+    if (a.point && b.point)
+      map?.fitBounds([a.point, b.point], {
+        padding: 35,
+        maxZoom: 12,
+        duration: 300,
+      });
   }
   function reset() {
     active.current?.abort();
@@ -204,12 +207,14 @@ function App() {
         origin: a.point,
         destination: b.point,
         load: Math.ceil(Number(weight) / (kg ? 0.45359237 : 1) - 1e-8),
-        interval: intervals[step],
+        interval: spacing[unit] || spacingMarks[unit][1],
+        interval_unit: unit,
         departure: utcTime(wall, zone),
       });
       if (!ctrl.signal.aborted) {
         choose(result.recommended || "A");
         setPlan(result);
+        history.remember([a, b]);
         collapse(false);
       }
     } catch (err) {
@@ -301,6 +306,13 @@ function App() {
             {plan ? "Routes (" + plan.routes.length + ")" : "Plan a trip"}
             <ChevronDown size={18} />
           </button>
+          {!plan && !collapsed && (
+            <RecentTrips
+              trips={history.trips}
+              clear={history.clear}
+              recall={recall}
+            />
+          )}
           {plan && (
             <button
               className="edit"
@@ -315,28 +327,6 @@ function App() {
         </div>
         <form hidden={!!plan || collapsed} onSubmit={submit} onChange={reset}>
           <div className="fields">
-            <div className="samples">
-              <button
-                type="button"
-                aria-pressed={
-                  from.label.includes("Chicago") ||
-                  from.label.includes("Indianapolis")
-                }
-                onClick={() => sample(false)}
-              >
-                Chicago
-              </button>
-              <button
-                type="button"
-                aria-pressed={
-                  from.label.includes("Sominot") ||
-                  from.label.includes("Marawi")
-                }
-                onClick={() => sample(true)}
-              >
-                Sominot – Marawi
-              </button>
-            </div>
             <div className="places">
               <LocationField
                 title="Origin"
@@ -418,39 +408,14 @@ function App() {
                 onChange={(e) => setWeight(e.target.value)}
               />
             </label>
-            <div className="spacing">
-              <label htmlFor="interval">
-                Checkpoints{" "}
-                <b>
-                  Every{" "}
-                  {km
-                    ? distance(intervals[step], true)
-                    : intervals[step] + " mi"}
-                </b>
-              </label>
-              <input
-                id="interval"
-                type="range"
-                min="0"
-                max="3"
-                step="1"
-                value={step}
-                aria-valuetext={distance(intervals[step], km)}
-                onChange={(e) => setStep(+e.target.value)}
-              />
-              <div>
-                {intervals.map((n, i) => (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-pressed={i === step}
-                    onClick={() => setStep(i)}
-                  >
-                    {km ? +(n * 1.609344).toFixed(1) : n}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <CheckpointSlider
+              unit={unit}
+              value={spacing[unit]}
+              change={(next) => {
+                reset();
+                setSpacing({ ...spacing, [unit]: next });
+              }}
+            />
           </div>
           <div className="actions">
             <small>

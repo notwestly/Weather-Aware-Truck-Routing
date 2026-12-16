@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
+from backend.api import Trip
 from backend.geometry import samples
 from backend.providers import ProviderError
 from backend.risk import recommend, risk, summarize
@@ -29,10 +30,36 @@ class ApiTests(SimpleTestCase):
             "/api/plan", TRIP | changes, content_type="application/json"
         )
 
+    def test_whole_unit_spacing(self):
+        for unit, start, end, factor in (("mi", 5, 50, 1), ("km", 10, 80, 1.609344)):
+            for spacing in range(start, end + 1):
+                form = Trip(data=TRIP | {"interval": spacing, "interval_unit": unit})
+                self.assertTrue(form.is_valid(), form.errors)
+                self.assertAlmostEqual(
+                    form.validated_data["interval"] * factor, spacing
+                )
+
+    def test_exact_metric_endpoint(self):
+        for km in (10, 16, 23, 40, 80):
+            points = samples(
+                [[0, 0], [1, 1]], [], km * 3000 / 1609.344, 6300, km / 1.609344
+            )
+            self.assertEqual(len(points), 4)
+            self.assertAlmostEqual(points[1]["miles"] * 1.609344, km)
+            self.assertAlmostEqual(
+                sum(p["weight"] for p in points), points[-1]["miles"]
+            )
+
     def test_invalid(self):
         for case in [
             {"load": -1},
-            {"interval": 20},
+            {"interval": 0},
+            {"interval": 4},
+            {"interval": 51},
+            {"interval": 6.5},
+            {"interval": 9, "interval_unit": "km"},
+            {"interval": 81, "interval_unit": "km"},
+            {"interval": 10, "interval_unit": "yd"},
             {"destination": TRIP["origin"]},
             {"origin": [0, 91]},
             {"departure": "2020-01-01T00:00:00Z"},

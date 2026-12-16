@@ -36,10 +36,19 @@ class Trip(serializers.Serializer):
         child=serializers.FloatField(), min_length=2, max_length=2
     )
     load = serializers.IntegerField(min_value=0)
-    interval = serializers.ChoiceField([5, 10, 25, 50], default=25)
+    interval = serializers.IntegerField(default=25)
+    interval_unit = serializers.ChoiceField(["mi", "km"], default="mi")
     departure = serializers.CharField()
 
     def validate(self, attrs):
+        unit = attrs["interval_unit"]
+        low, high = (10, 80) if unit == "km" else (5, 50)
+        if not low <= attrs["interval"] <= high:
+            raise serializers.ValidationError(
+                f"Choose a spacing from {low} to {high} {unit}."
+            )
+        if unit == "km":
+            attrs["interval"] /= 1.609344
         for point in [attrs["origin"], attrs["destination"]]:
             if not (-180 <= point[0] <= 180 and -90 <= point[1] <= 90):
                 raise serializers.ValidationError("Invalid coordinates.")

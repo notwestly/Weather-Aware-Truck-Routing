@@ -40,7 +40,9 @@ def samples(points, progress, miles, seconds, interval, *, warnings=None, name="
 
     anchor_miles = [a[0] for a in anchors]
     offsets = [
-        i * interval for i in range(ceil(miles / interval)) if i * interval < miles
+        i * interval
+        for i in range(ceil(miles / interval))
+        if i * interval < miles - 1e-9
     ] + [miles]
     result = []
     for i, offset in enumerate(offsets):
