@@ -47,6 +47,7 @@ export type Checkpoint = {
   zone: string;
   wind: number | null;
   rain: number | null;
+  rain_minimum?: number | null;
   snow: number | null;
   risk: number;
   reason: string;
@@ -88,14 +89,20 @@ export const zones = [
 export const spacingMarks = { mi: [0, 5, 10, 25, 50], km: [0, 10, 16, 40, 80] };
 export const distance = (miles: number, km: boolean) =>
   (miles * (km ? 1.609344 : 1)).toFixed(1) + (km ? " km" : " mi");
-export const clock = (iso: string, zone: string) =>
-  new Date(iso).toLocaleString("en-US", {
-    weekday: "short",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: zone,
-    timeZoneName: "short",
-  });
+export function clock(iso: string, zone: string): string {
+  try {
+    return new Date(iso).toLocaleString("en-US", {
+      weekday: "short",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: zone,
+      timeZoneName: "short",
+    });
+  } catch (error) {
+    if (error instanceof RangeError && zone !== "UTC") return clock(iso, "UTC");
+    throw error;
+  }
+}
 export function localInput(ms: number, zone: string) {
   const parts = new Intl.DateTimeFormat("sv-SE", {
     timeZone: zone,

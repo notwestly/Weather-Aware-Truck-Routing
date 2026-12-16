@@ -3,12 +3,12 @@ from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
-from backend.api import Trip
+from backend.api import Trip, classify
 from backend.geometry import samples
 from backend.providers import ProviderError
 from backend.risk import recommend, risk, summarize
 from backend.routing import alternatives
-from backend.weather import WIND, batch, measure
+from backend.weather import WIND, Reading, batch, measure
 
 ROAD = {
     "sectionType": "TRAVEL_MODE",
@@ -222,12 +222,14 @@ class TimingTests(SimpleTestCase):
                 "snowfall": [0, 1],
             }
         }
-        self.assertEqual(measure(row, start), (20, 0, 0))
+        self.assertEqual(measure(row, start), Reading(20, 0, 0))
         self.assertEqual(
             measure(row, datetime.fromisoformat("2026-12-01T07:30:00-05:00")),
-            (30, 0.5, 1),
+            Reading(30, 0.5, 1),
         )
-        self.assertEqual(measure(row, start + timedelta(hours=2)), (None, None, None))
+        self.assertEqual(
+            measure(row, start + timedelta(hours=2)), Reading(None, None, None)
+        )
 
     @patch("backend.weather.get_json", return_value={"hourly_units": {WIND: "km/h"}})
     def test_wrong_units(self, get_json):
@@ -466,11 +468,11 @@ class DecisionRegressionTests(SimpleTestCase):
             "snowfall": [0] * 61,
         }
         values = measure({"hourly": series}, start + timedelta(hours=59, minutes=30))
-        self.assertEqual(values, (35, 0, 0))
-        self.assertEqual(risk(*values, 40001)[0], 3)
+        self.assertEqual(values, Reading(35, 0, 0))
+        self.assertEqual(classify(values, 40001)[0], 3)
         series[WIND][-1] = None
         self.assertEqual(
-            risk(*measure({"hourly": series}, start + timedelta(hours=60)), 0)[0], -1
+            classify(measure({"hourly": series}, start + timedelta(hours=60)), 0)[0], -1
         )
 
     def test_no_eligible_and_full_precision(self):
@@ -529,10 +531,10 @@ class InputRegressionTests(SimpleTestCase):
         def at(ts):
             return measure(row, datetime.fromtimestamp(ts, UTC))
 
-        self.assertEqual(risk(*at(0), 30000)[0], 4)
-        self.assertEqual(at(7200), (None, None, None))
-        self.assertEqual(at(9000), (None, 0.3, 0))
-        self.assertEqual(risk(*at(10800), 10000)[0], 4)
+        self.assertEqual(classify(at(0), 30000)[0], 4)
+        self.assertEqual(at(7200), Reading(None, None, None))
+        self.assertEqual(at(9000), Reading(None, 0.3, 0))
+        self.assertEqual(classify(at(10800), 10000)[0], 4)
 
     @patch("backend.routing.truck_routes")
     def test_repeated_geometry_and_exclusions(self, provider):
@@ -561,3 +563,81 @@ class InputRegressionTests(SimpleTestCase):
         self.assertEqual(result[1]["geometry"]["coordinates"][1], [0.5, 0.3])
         self.assertTrue(any("ferry" in w for w in warnings))
         self.assertFalse(any("only" in w for w in warnings))
+
+
+class AssessmentRegressionTests(SimpleTestCase):
+    def test_incomplete_rain_is_a_lower_bound(self):
+        for rain, showers, level in [
+            (1.01, None, 4),
+            (None, 1.01, 4),
+            (None, 1, -1),
+            (0, None, -1),
+            (0.25, 0.75, 3),
+        ]:
+            row = {
+                "hourly": {
+                    "time": [0],
+                    WIND: [20],
+                    "snowfall": [0],
+                    "rain": [rain],
+                    "showers": [showers],
+                }
+            }
+            obs = measure(row, datetime.fromtimestamp(0, UTC))
+            self.assertEqual(classify(obs, 10000)[0], level)
+            if rain is None or showers is None:
+                self.assertIsNone(obs.rain)
+                self.assertEqual(
+                    obs.rain_minimum, rain if rain is not None else showers
+                )
+
+    def test_decimal_midpoint_deduplication_preserves_bends(self):
+        from backend.routing import path_key
+
+        a, b = (-87.1, 41.1), (-86.8, 41.2)
+        self.assertEqual(path_key([a, (-86.95, 41.15), b]), path_key([a, b]))
+        self.assertNotEqual(path_key([a, (-86.95, 41.15001), b]), path_key([a, b]))
+        self.assertNotEqual(path_key([a, b, a, b]), path_key([a, b]))
+
+    @patch("backend.api.forecasts")
+    @patch("backend.routing.truck_routes")
+    def test_sixty_hour_trip_reaches_the_final_forecast(self, routes, forecasts):
+        start = (datetime.now(UTC) + timedelta(hours=1)).replace(microsecond=0)
+        routes.return_value = [
+            {
+                "sections": [ROAD],
+                "legs": [
+                    {"points": [{"longitude": x, "latitude": 40} for x in (-122, -75)]}
+                ],
+                "summary": {"lengthInMeters": 4828032, "travelTimeInSeconds": 216000},
+            }
+        ]
+        row = {
+            "hourly": {
+                "time": [start.timestamp() + 3600 * i for i in range(61)],
+                WIND: [20] * 60 + [55],
+                "rain": [0] * 61,
+                "showers": [0] * 61,
+                "snowfall": [0] * 61,
+            }
+        }
+        forecasts.side_effect = lambda points, end: {tuple(p): row for p in points}
+        data = self.client.post(
+            "/api/plan",
+            TRIP
+            | {
+                "interval": 50,
+                "origin": [-122, 40],
+                "destination": [-75, 40],
+                "departure": start.isoformat(),
+            },
+            content_type="application/json",
+        ).json()
+        route = data["routes"][0]
+        end = start + timedelta(hours=60)
+        self.assertEqual(forecasts.call_args.args[1], end)
+        self.assertEqual(len(route["checkpoints"]), 61)
+        self.assertEqual(datetime.fromisoformat(route["arrival"]), end)
+        self.assertEqual(route["checkpoints"][-1]["eta"], route["arrival"])
+        self.assertAlmostEqual(route["exposure"][4], 25)
+        self.assertIsNone(data["recommended"])

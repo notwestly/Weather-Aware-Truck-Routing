@@ -114,7 +114,7 @@ for (const name of ["Chicago", "Sominot – Marawi"]) {
   });
 }
 
-test("road geometry stays visible in a zoomed Firefox viewport", async ({
+test("road geometry stays visible in a zoomed laptop viewport", async ({
   page,
 }) => {
   test.setTimeout(90000);

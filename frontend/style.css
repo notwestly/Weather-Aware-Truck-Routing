@@ -495,6 +495,11 @@ small {
   padding: 11px;
   align-items: flex-start;
 }
+.reason.caution {
+  background: #fff2e2;
+  border-color: #f2c58b;
+  color: #733700;
+}
 .reason p {
   font-size: 12px;
   line-height: 1.35;
@@ -1086,5 +1091,17 @@ small {
   }
   .summary {
     padding: 6px 5px;
+  }
+}
+
+.compactStatus {
+  display: none;
+}
+@media (max-width: 700px), (max-height: 520px) {
+  .compactStatus {
+    display: block;
+    color: #90203c;
+    font-size: 11px;
+    margin-top: 4px;
   }
 }

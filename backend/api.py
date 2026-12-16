@@ -12,11 +12,21 @@ from backend.geometry import grid
 from backend.providers import ProviderError, search
 from backend.risk import recommend, risk, summarize
 from backend.routing import NoRoadRoute, alternatives
-from backend.weather import forecasts, location, measure
+from backend.weather import Reading, forecasts, location, measure
 
 # Keep plan handles out of the provider cache, where a long trip can insert
 # hundreds of weather series in a single request.
 plans = caches["plans"]
+
+
+def classify(reading: Reading, load):
+    return risk(
+        reading.wind,
+        reading.rain,
+        reading.snow,
+        load,
+        rain_minimum=reading.rain_minimum,
+    )
 
 
 def forecast_limit():
@@ -110,14 +120,12 @@ def plan(request):
         for c in route["checkpoints"]:
             eta = departure + timedelta(seconds=c["seconds"])
             row = series.get(location(c["point"]), {})
-            wind, rain, snow = measure(row, eta)
-            level, reason = risk(wind, rain, snow, trip["load"])
+            reading = measure(row, eta)
+            level, reason = classify(reading, trip["load"])
             c.update(
                 eta=eta.isoformat(),
                 zone=row.get("timezone", "UTC"),
-                wind=wind,
-                rain=rain,
-                snow=snow,
+                **reading._asdict(),
                 risk=level,
                 reason=reason,
             )
@@ -162,7 +170,7 @@ def corridor(request, plan_id):
     for hour in range(49):
         eta = start + timedelta(hours=hour)
         observations = [measure(row, eta) for row in rows_by_cell]
-        frames.append([risk(*conditions, load)[0] for conditions in observations])
+        frames.append([classify(conditions, load)[0] for conditions in observations])
         for i, rows in enumerate(values.values()):
             rows.append(
                 [

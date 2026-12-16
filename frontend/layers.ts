@@ -3,7 +3,7 @@ import maplibregl, {
   type Map as RoadMap,
 } from "maplibre-gl";
 import type { Plan, Checkpoint } from "./trip";
-import { colors, labels, distance } from "./trip";
+import { clock, colors, labels, distance } from "./trip";
 
 export type Grid = {
   cells: [number, number][];
@@ -28,27 +28,28 @@ export const color = (key: string): ExpressionSpecification => [
   colors[5],
 ];
 
-function inspect(c: Checkpoint, id: string, km: boolean) {
+function inspect(c: Checkpoint, id: string, km: boolean, zone: string) {
   const card = document.createElement("div");
   const value = (n: number | null, unit: string) =>
     n === null ? "Unknown" : n.toFixed(2) + " " + unit;
-  const time = new Date(c.eta).toLocaleString("en-US", {
-    weekday: "short",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: c.zone,
-    timeZoneName: "short",
-  });
+  const time = clock(c.eta, c.zone);
+  const tripTime = clock(c.eta, zone);
   const lines = [
     "Route " + id + " · " + distance(c.miles, km),
-    "ETA " + time,
+    "Local ETA " + time,
+    ...(tripTime === time ? [] : ["Trip ETA " + tripTime]),
     "Wind " + value(c.wind, "mph"),
-    "Rain " + value(c.rain, "in/hr"),
+    "Rain " +
+      (c.rain_minimum != null
+        ? "≥" + value(c.rain_minimum, "in/hr") + " (partial)"
+        : value(c.rain, "in/hr")),
     "Snow " + value(c.snow, "in/hr"),
     labels.at(c.risk) + " · " + c.reason,
   ];
   lines.forEach((s, i) => {
-    const line = document.createElement(i === 0 || i === 5 ? "strong" : "div");
+    const line = document.createElement(
+      i === 0 || i === lines.length - 1 ? "strong" : "div",
+    );
     line.textContent = s;
     card.append(line);
   });
@@ -59,6 +60,7 @@ export function drawRoutes(
   map: RoadMap,
   plan: Plan,
   choose: (id: string) => void,
+  zone: string,
 ) {
   let km = false;
   let inspected: { checkpoint: Checkpoint; id: string } | undefined;
@@ -140,7 +142,7 @@ export function drawRoutes(
       inspected = { checkpoint: c, id };
       popup
         .setLngLat(c.point)
-        .setDOMContent(inspect(c, id, km))
+        .setDOMContent(inspect(c, id, km, zone))
         .addTo(map);
     }
   }
@@ -157,7 +159,9 @@ export function drawRoutes(
     setUnits(metric: boolean) {
       km = metric;
       if (inspected && popup.isOpen())
-        popup.setDOMContent(inspect(inspected.checkpoint, inspected.id, km));
+        popup.setDOMContent(
+          inspect(inspected.checkpoint, inspected.id, km, zone),
+        );
     },
     close() {
       popup.remove();

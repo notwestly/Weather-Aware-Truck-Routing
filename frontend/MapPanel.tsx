@@ -76,13 +76,13 @@ export default function MapPanel({
   useEffect(() => {
     if (!map || !plan) return;
     pin.current?.remove();
-    const routes = drawRoutes(map, plan, choose);
+    const routes = drawRoutes(map, plan, choose, zone);
     overlay.current = routes;
     return () => {
       routes.dispose();
       overlay.current = null;
     };
-  }, [map, plan, choose]);
+  }, [map, plan, choose, zone]);
   useEffect(() => {
     overlay.current?.setUnits(km);
   }, [map, plan, km]);

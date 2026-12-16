@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from decimal import Decimal
 from math import ceil, isfinite
+from typing import NamedTuple
 
 from django.core.cache import cache
 
@@ -79,9 +80,16 @@ def forecasts(points, end):
     return result
 
 
-def measure(row, eta):
+class Reading(NamedTuple):
+    wind: float | None
+    rain: float | None
+    snow: float | None
+    rain_minimum: float | None = None
+
+
+def measure(row, eta) -> Reading:
     """Wind is instantaneous. Rain, showers and snow accumulate in the preceding hour."""
-    missing = (None, None, None)
+    missing = Reading(None, None, None)
     hourly = row.get("hourly", {})
     times = hourly.get("time", [])
     ts = eta.timestamp()
@@ -105,4 +113,7 @@ def measure(row, eta):
     liquid = None
     if rain is not None and showers is not None:
         liquid = float(Decimal(str(rain)) + Decimal(str(showers)))
-    return wind, liquid, value("snowfall")
+    # A missing component makes the total unknown, but the other component
+    # can already be above the No Travel threshold.
+    lower = (showers if rain is None else rain) if liquid is None else None
+    return Reading(wind, liquid, value("snowfall"), lower)

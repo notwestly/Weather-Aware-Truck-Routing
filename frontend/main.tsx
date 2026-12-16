@@ -209,7 +209,10 @@ function App() {
                 <button
                   key={unit}
                   aria-pressed={km === !!i}
-                  onClick={() => setKm(!!i)}
+                  onClick={() => {
+                    if (km !== !!i && busy) reset();
+                    setKm(!!i);
+                  }}
                 >
                   {unit}
                 </button>
@@ -404,6 +407,11 @@ function App() {
                     <div className="routeStats">
                       {distance(r.miles, km)} · Arrive {clock(r.arrival, zone)}
                     </div>
+                    {!r.eligible && (
+                      <span className="compactStatus">
+                        {r.exposure[4] > 0 ? "No Travel" : "Incomplete"}
+                      </span>
+                    )}
                     <div className="bar">
                       {r.exposure.map((m, i) => (
                         <span
@@ -443,9 +451,10 @@ function App() {
                 <span>
                   {distance(current.exposure[3], km)} Severe ·{" "}
                   {distance(current.exposure[2], km)} High
-                  {current.exposure[4] > 0
-                    ? " · " + distance(current.exposure[4], km) + " No Travel"
-                    : ""}
+                  {current.exposure[4] > 0 &&
+                    " · " + distance(current.exposure[4], km) + " No Travel"}
+                  {current.exposure[5] > 0 &&
+                    " · Missing weather " + distance(current.exposure[5], km)}
                 </span>
               </div>
             )}

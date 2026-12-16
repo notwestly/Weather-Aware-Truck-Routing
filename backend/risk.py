@@ -5,7 +5,10 @@ from bisect import bisect_right
 LEVELS = ["Low", "Moderate", "High", "Severe", "No Travel"]
 
 
-def risk(wind, rain, snow, load):
+def risk(wind, rain, snow, load, *, rain_minimum=None):
+    partial = rain is None and rain_minimum is not None
+    if partial:
+        rain = rain_minimum
     hazards = []
     if wind is not None:
         level = bisect_right([25, 35, 45, 55], wind)
@@ -37,7 +40,7 @@ def risk(wind, rain, snow, load):
         ]
         hazards.append((level, rule[level]))
     level, rule = max(hazards, default=(-1, ""), key=lambda pair: pair[0])
-    if len(hazards) < 3 and level < 4:
+    if (len(hazards) < 3 or partial) and level < 4:
         return -1, "Forecast incomplete" + (
             f" · {LEVELS[level]} risk from {rule}" if level > 0 else ""
         )

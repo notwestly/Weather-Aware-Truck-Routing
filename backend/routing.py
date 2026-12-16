@@ -1,6 +1,7 @@
 """Keep complete, road-only truck paths, including genuine road bridges and tunnels."""
 
 from datetime import timedelta
+from math import isclose
 
 from backend.geometry import samples
 from backend.providers import ProviderError, truck_routes
@@ -57,9 +58,12 @@ def path_key(points):
             continue
         if len(path) >= 2:
             (a, b), (c, d) = path[-2:]
-            if (c - a) * (y - d) == (d - b) * (x - c) and (c - a) * (x - c) + (
-                d - b
-            ) * (y - d) > 0:
+            if (
+                isclose(
+                    (c - a) * (y - d), (d - b) * (x - c), rel_tol=1e-12, abs_tol=1e-14
+                )
+                and (c - a) * (x - c) + (d - b) * (y - d) > 0
+            ):
                 path.pop()
         path.append((x, y))
     return tuple(path)
