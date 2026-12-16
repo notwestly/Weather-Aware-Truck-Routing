@@ -1,10 +1,10 @@
 # RouteCast
 
-A one-page React and Django truck planner that compares road routes using weather at estimated arrival times.
+A one-page React and Django planner for comparing truck routes against the forecast at each stop. The [editable driver and engineering guide](docs/RouteCast-Guide.docx) includes a live trip, a worked recommendation, risk tables, setup and verification results.
 
 ## Run locally on Windows
 
-Use Node 22.12+ and Python 3.12. From the repository root:
+The tested environment used Python 3.12.3 and Node.js 26.3.0. Run these commands from the repository root in PowerShell.
 
 ```powershell
 python -m venv .venv
@@ -13,66 +13,81 @@ npm.cmd ci
 .\node_modules\.bin\playwright.cmd install firefox
 ```
 
-Create `.env` using `.env.example` and set TOMTOM_API_KEY for Search and Routing. Keep it server-side. Run these commands in separate terminals:
+Copy `.env.example` to `.env` and set `TOMTOM_API_KEY` for geocoding and routing. Keep it outside Git and the browser bundle. Start the servers in separate terminals.
 
 ```powershell
 .\.venv\Scripts\python manage.py runserver 127.0.0.1:8000
+```
+
+```powershell
 npm.cmd run dev
 ```
 
-Open [the live planner](http://127.0.0.1:5173/). The [labeled demo](http://127.0.0.1:5173/?demo=1) uses simulated search, paths, weather and recommendations. It requires only Vite and an internet connection for the basemap. Never use demo geometry for navigation.
+Open the [planner](http://127.0.0.1:5173/) and choose a future departure. The [demo](http://127.0.0.1:5173/?demo=1) needs only Vite and an internet connection for map tiles. It simulates routes, forecasts and a recommendation for Chicago–Indianapolis or Sominot–Marawi. Never use the demo for navigation.
+
+## Compare trips
+
+- Select a match for each address. **Recent trips** stores up to five successful pairs of stops in the browser, separately for live and demo use. Recalling a pair refreshes departure. **Clear all** removes the stored pairs for that mode.
+- Departure defaults to US Pacific time. Changing time zone preserves the instant. Skipped daylight-saving times are rejected and repeated times use the first occurrence. The trip uses UTC internally. Cards show the chosen trip zone. Checkpoints show local time and the trip clock when they differ.
+- The initial cargo weight is 10,000 lb. **Units** changes weight and distance independently. A zero slider setting selects Auto, which submits 5 mi or 10 km. Choose any whole step from 5–50 mi or 10–80 km. The two scales remember their own choices during the session.
+- To repeat a live test, try Chicago, IL to Indianapolis, IN with 35,000 lb and 25 mi spacing. Select a route or a checkpoint. The recommendation stays on the winning route while the blue selection follows the driver.
+- Play or scrub +0 through +48 hours. Switching Risk, Wind, Rain or Snow preserves the running timeline. Manual scrubbing and hiding the weather pause playback. The slider previews corridor weather at one time, while each route keeps the score calculated at its own checkpoint ETAs.
+
+## API and scoring
+
+| Request | Behavior |
+| --- | --- |
+| `GET /api/search?q=…` | Find cities or addresses. Points use longitude, then latitude. |
+| `POST /api/plan` | Accept `origin`, `destination`, offset-aware `departure`, `load` in whole pounds, integer `interval` and `interval_unit` (mi or km). Omitted interval and unit default to 25 mi for older clients. Return a plan ID, routes, reasons, recommendation and warnings. |
+| `GET /api/plans/{id}/corridor` | Return a deduplicated corridor grid and 49 frames of risk, wind, liquid precipitation and snow. Expired plan IDs return HTTP 410. Plan again to refresh. |
+
+[TomTom Routing v1](https://docs.tomtom.com/routing-api/documentation/tomtom-maps/v1/calculate-route) supplies commercial truck geometry, distance and time. The server requests two alternatives and retries once with shortest routing if needed. It excludes duplicate paths, ferries, car trains and discontinuous truck sections. Fewer than three usable paths may remain. Road bridges and tunnels are allowed. This checks provider metadata and cannot certify each crossing, restriction or clearance. Cargo alone does not describe gross vehicle weight.
+
+The server interpolates cumulative distance and travel time along each road. Without usable intermediate progress it estimates time in proportion to road distance. Each interval contributes half its length to each endpoint, including a short final interval.
+
+[Open-Meteo](https://open-meteo.com/en/docs) provides hourly data. Wind is interpolated at each ETA. Rain plus showers and snowfall use the hour ending at or immediately after arrival. Values are classified before rounding.
+
+| Risk | Wind (mph) | Rain (in/h) | Snow (in/h) |
+| --- | ---: | ---: | ---: |
+| Low | <25 | <0.10 | <0.5 |
+| Moderate | 25 to <35 | 0.10 to <0.25 | 0.5 to <1 |
+| High | 35 to <45 | 0.25 to <0.50 | 1 to <2 |
+| Severe | 45 to <55 | 0.50 to 1.00 | 2 to 3 |
+| No Travel | ≥55 | >1.00 | >3 |
+
+At 35 to under 45 mph, loads over 40,000 lb raise wind risk to Severe. At 45 to under 55 mph, loads over 30,000 lb trigger No Travel. The worst hazard wins. No Travel and incomplete routes stay visible but cannot win. Known No Travel conditions remain decisive even if another measurement is missing.
+
+Rank eligible routes by Severe miles, High miles, distance-weighted average risk (Low 0 through Severe 3), then travel seconds. Exact ties preserve provider order. If none qualify, the app gives no recommendation.
 
 ## Verification
 
-- `.\.venv\Scripts\python manage.py test` runs backend tests without network access.
-- `npm.cmd run build` checks TypeScript and CSS imports and produces the Vite build.
-- `npm.cmd test` runs Firefox with both servers running, including live provider calls. Use `npm.cmd test -- planner.spec.ts` for demo-only browser checks.
+Run the browser tests with both servers running. Live cases contact TomTom and Open-Meteo. To avoid live trip requests, specify `planner.spec.ts recovery.spec.ts playback.spec.ts` after `--`. Both suites still load map tiles.
 
-## Drop 9 · End-to-end review
+```powershell
+.\.venv\Scripts\python manage.py test
+npm.cmd run build
+npm.cmd test
+npm.cmd run test:chrome
+```
 
-Firefox tests exercise the React form, asynchronous search and planning requests, Django, route selection, weather data, layer visibility and forecast playback. The live cases use Chicago–Indianapolis at 25 miles and Sominot–Marawi at 5 miles. Routes and weather vary with departure. The demo suite blocks the API and checks several viewport sizes, unit conversion, daylight saving and changes to the rendered map.
+Chrome must be installed for the last command. Local checks on December 17, 2026 passed 32 offline backend tests and the same 19 browser scenarios in Firefox and Chrome. The full timeline test exercises 49 frames on each of four layers. Its slowest layer measured 15 ms in Firefox and 9 ms in Chrome at the 95th percentile from input to canvas update. Timing depends on hardware and excludes the final screen refresh.
 
-## Drop 8 · Decision checks
+## Operation and limitations
 
-A separate test matrix covers 1,260 combinations of wind, cargo load, rain and snow. Additional cases cover travel beyond 48 hours, partial forecasts, unavailable recommendations and precision-sensitive ties.
+- MapLibre GL JS displays [OpenFreeMap](https://openfreemap.org/) tiles with OpenMapTiles and OpenStreetMap attribution. WebGL and network access are required for the interactive basemap. The map library loads separately and triggers Vite’s large-chunk warning.
+- The grid approximates a regional corridor. Gray means unknown. Provider quotas, outages and forecast horizons can affect results. Forecasts are batched in groups of up to 32 locations with three concurrent workers. The app requests up to 384 hours, subject to provider coverage.
+- Weather series expire after 15 minutes. Plan handles use a separate 30-minute local cache. The development configuration serves localhost. Before hosting, configure allowed hosts, a stable `DJANGO_SECRET_KEY`, a production web server for the Vite build and Django API, and shared plan storage if running multiple workers. Do not expose the local development servers.
 
-## Drop 7 · QA fixes
+## Drop history
 
-- Fixed gaps in the corridor grid along long straight segments. Reject malformed hourly series and flag forecast windows beyond available data.
-- The Units menu separates load and distance. The trip keeps its selected time zone when switching samples.
-- The earlier Firefox test assumed demo data on the live planner. Demo checks now open the explicit demo URL.
-
-## Drop 6 · Forecast controls
-
-Open **Units** in the header to switch between lb/kg and mi/km. Change the time zone under Edit trip. Use the sun button to hide or show the overlay and the menu for risk, wind, rain or snow. Colored surfaces interpolate the sampled grid for display. They do not show flooding. The corridor data loads once, and the server reuses identical route results for two minutes.
-
-## Drop 5 · Road routing and live weather
-
-- Both TomTom attempts request commercial truck routing and avoid ferries and car trains. The backend rejects returned paths with such sections or incomplete truck-mode coverage. Road bridges and tunnels remain eligible. Provider metadata cannot certify every physical crossing.
-- Choose 5, 10, 25 or 50 miles. The distance switch displays equivalent kilometers. Time entry defaults to US Pacific time. Changing the zone preserves the instant. Repeated daylight-saving times use the first occurrence. Skipped times are rejected.
-
-## Drop 4 · Frontend preview
-
-- Collapse the planner, select a route or checkpoint, toggle the pitched view, and scrub 49 weather frames. Use **Edit trip** to change cargo and **Try demo** to inspect simulated weather without API usage.
-- The frontend, backend and tests live in separate folders. Generated dependencies and test artifacts stay outside version control.
-
-## Drop 1
-
-Search for a city or street and select an address to center the map. TomTom handles geocoding through Django. MapLibre displays OpenFreeMap tiles with OpenMapTiles and OpenStreetMap attribution. Internet access is required.
-
-## Drop 2
-
-Enter an origin and destination, pick search results and choose a future departure in the browser's displayed time zone. TomTom Routing v1 supplies truck geometry, travel time and distance. Cargo is not gross vehicle weight. This planner does not certify vehicle clearance or replace posted road restrictions. Run `.\.venv\Scripts\python manage.py test` for offline API checks.
-
-## Drop 3
-
-- The API asks TomTom for two alternatives to the fastest truck route, then retries with shortest routing if necessary. Exact duplicate geometries are removed. Fewer than three routes can be returned. Departure uses the selected time zone and the API calculates in UTC. Checkpoint popups display the forecast location's time zone when available.
-- Checkpoints use road geometry and cumulative TomTom time and distance. Missing progress falls back to uniform elapsed time by distance. Each interval contributes half to each endpoint, including the last short interval.
-- [Open-Meteo](https://open-meteo.com/en/docs) supplies hourly forecasts. Wind is interpolated at the ETA. Rain plus showers and snowfall use the hourly accumulation ending at or just after the ETA. Thresholds use full values, with shared boundaries assigned to the higher class except 1.00 in/hr rain and 3.0 in/hr snow, which remain Severe.
-- Wind changes class at 25, 35, 45 and 55 mph. At 35–<45 mph, loads above 40,000 lb raise the risk to Severe. At 45–<55 mph, loads above 30,000 lb trigger No Travel. Rain changes at 0.10, 0.25, 0.50 and above 1.00 in/hr. Snow changes at 0.5, 1.0, 2.0 and above 3.0 in/hr.
-- Worst hazard wins. Routes with missing forecasts or No Travel are excluded. Compare Severe miles, High miles, weighted average (Low 0 through Severe 3) and seconds in order. Exact ties keep provider order.
-- The corridor uses a coarser grid spanning all route paths. The app loads 49 hours separately from the route comparison. Moving the slider updates the map locally while route risk stays tied to truck arrival times.
-
-### Local limits
-
-Plans use a single-process Django cache for 30 minutes. Weather series expire after 15 minutes. Requests are batched and forecasts beyond provider coverage are unknown. Grid cells approximate a local projection, intended for regional road trips. Provider quotas and outages may limit live results. This development server is for local use only.
+| Drop | Change |
+| --- | --- |
+| 1–3 | Map search, truck routing, ETA sampling, risk and recommendations. |
+| 4–6 | Responsive comparison, simulated preview, road filtering, unit controls and weather playback. |
+| 7–9 | Coverage gaps, threshold checks, ranking and live browser tests. |
+| 10 | Recent trips, native mile and kilometer spacing, new default load. |
+| 11 | Compact map layout, retry and input validation. |
+| 12 | Continuous layer switching and independent forecast recovery. |
+| 13 | Separate map loading, compressed API responses, reusable overlays and two-browser checks. |
+| 14 | Partial precipitation, long journeys, stale responses and blocked-route tests. |
+| 15 | Reproducible setup and editable Word guide. |
