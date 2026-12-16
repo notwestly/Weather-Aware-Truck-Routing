@@ -1,3 +1,8 @@
+from uuid import uuid4
+from django.core.cache import cache
+from geometry import samples, grid
+from risk import risk, summarize, recommend
+from weather import forecasts, location, measure
 from datetime import datetime, timedelta, timezone
 
 from django.utils.dateparse import parse_datetime
@@ -54,17 +59,85 @@ def route_info(raw, departure, index):
                 arrival=(departure + timedelta(seconds=seconds)).isoformat())
 
 
+
+def alternatives(trip):
+    routes, warnings, seen = [], [], set()
+    for preference in ("fastest", "shortest"):
+        try:
+            options = truck_routes(trip["origin"], trip["destination"], trip["departure"],
+                                   2, preference)
+        except ProviderError:
+            if routes:
+                break
+            raise
+        for option in options:
+            route = route_info(option, trip["departure"], len(routes))
+            points = route["geometry"]["coordinates"]
+            fingerprint = tuple(map(tuple, points))
+            if fingerprint in seen:
+                continue
+            seen.add(fingerprint)
+            try:
+                route["checkpoints"] = samples(points, option.get("progress", []),
+                                               route["miles"], route["seconds"], trip["interval"])
+            except ValueError:
+                continue
+            if not option.get("progress"):
+                warnings.append(f"Route {route['id']} uses distance-based ETA estimates.")
+            routes.append(route)
+            if len(routes) == 3:
+                return routes, warnings
+    if not routes:
+        raise ProviderError("Choose locations farther apart.")
+    warnings.append(f"TomTom returned only {len(routes)} distinct truck route(s) after retry.")
+    return routes, warnings
+
+
 @api_view(["POST"])
 def plan(request):
     form = Trip(data=request.data)
     if not form.is_valid():
         return Response({"error": str(next(iter(form.errors.values()))[0])}, status=400)
     trip = form.validated_data
+    departure = trip["departure"]
     try:
-        raw = truck_routes(trip["origin"], trip["destination"], trip["departure"])
-        return Response({"routes": [route_info(raw[0], trip["departure"], 0)]})
+        routes, warnings = alternatives(trip)
     except ProviderError as exc:
         return Response({"error": str(exc)}, status=502)
+    end = departure + timedelta(seconds=max(r["seconds"] for r in routes))
+    series = forecasts([c["point"] for r in routes for c in r["checkpoints"]], end)
+    for route in routes:
+        for c in route["checkpoints"]:
+            eta = departure + timedelta(seconds=c["seconds"])
+            row = series.get(location(c["point"]), {})
+            wind, rain, snow = measure(row, eta)
+            level, reason = risk(wind, rain, snow, trip["load"])
+            c.update(eta=eta.isoformat(), zone=row.get("timezone", "UTC"),
+                     wind=wind, rain=rain, snow=snow, risk=level, reason=reason)
+        summarize(route)
+    recommended, reason = recommend(routes)
+    plan_id = uuid4().hex
+    cache.set("trip:" + plan_id, (*grid(routes), departure, trip["load"]), 1800)
+    return Response(dict(id=plan_id, routes=routes, recommended=recommended,
+                         reason=reason, warnings=warnings, departure=departure.isoformat()))
 
 
-urlpatterns = [path("api/search", geocode), path("api/plan", plan)]
+@api_view(["GET"])
+def corridor(request, plan_id):
+    saved = cache.get("trip:" + plan_id)
+    if not saved:
+        return Response({"error": "Plan expired. Find routes again."}, status=410)
+    cells, size, start, load = saved
+    series = forecasts(cells, start + timedelta(hours=48))
+    frames = []
+    for hour in range(49):
+        eta = start + timedelta(hours=hour)
+        frames.append([risk(*measure(series.get(location(p), {}), eta), load)[0] for p in cells])
+    return Response(dict(cells=cells, size=size, frames=frames))
+
+
+urlpatterns = [
+    path("api/search", geocode),
+    path("api/plan", plan),
+    path("api/plans/<str:plan_id>/corridor", corridor),
+]

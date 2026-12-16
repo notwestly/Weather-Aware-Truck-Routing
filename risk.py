@@ -1,0 +1,59 @@
+"""Pure scoring and comparison. All miles and thresholds use unrounded values."""
+from bisect import bisect_right
+
+LEVELS = ["Low", "Moderate", "High", "Severe", "No Travel"]
+
+
+def risk(wind, rain, snow, load):
+    hazards = []
+    if wind is not None:
+        level = bisect_right([25, 35, 45, 55], wind)
+        rule = ["Wind", "Wind ≥25 mph", "Wind ≥35 mph", "Wind ≥45 mph", "Wind ≥55 mph"][level]
+        if (level == 3 and load > 30000) or (level == 2 and load > 40000):
+            rule = f"{rule} and load over {30000 if level == 3 else 40000:,} lb"
+            level += 1
+        hazards.append((level, rule))
+    if rain is not None:
+        level = 4 if rain > 1 else bisect_right([.1, .25, .5], rain)
+        rule = ["Rain", "Rain ≥0.10 in/hr", "Rain ≥0.25 in/hr", "Rain ≥0.50 in/hr", "Rain >1 in/hr"]
+        hazards.append((level, rule[level]))
+    if snow is not None:
+        level = 4 if snow > 3 else bisect_right([.5, 1, 2], snow)
+        rule = ["Snow", "Snow ≥0.5 in/hr", "Snow ≥1 in/hr", "Snow ≥2 in/hr", "Snow >3 in/hr"]
+        hazards.append((level, rule[level]))
+    level, rule = max(hazards, default=(-1, ""), key=lambda pair: pair[0])
+    if len(hazards) < 3 and level < 4:
+        return -1, "Forecast incomplete" + (f" · {LEVELS[level]} risk from {rule}" if level > 0 else "")
+    return level, rule if level else "All hazards below moderate thresholds"
+
+
+def summarize(route):
+    miles = [0.] * 6  # Unknown (-1) occupies the last bucket.
+    for point in route["checkpoints"]:
+        miles[point["risk"]] += point["weight"]
+    eligible = not (miles[4] or miles[-1])
+    score = sum(i * miles[i] for i in range(4)) / route["miles"] if eligible else None
+    route.update(exposure=miles, eligible=eligible, average=score)
+
+
+def rank_key(route):
+    return route["exposure"][3], route["exposure"][2], route["average"], route["seconds"]
+
+
+def recommend(routes):
+    ordered = sorted((r for r in routes if r["eligible"]), key=rank_key)
+    if not ordered:
+        return None, "No eligible routes. Review No Travel sections and missing forecasts."
+    first = ordered[0]
+    if len(ordered) == 1:
+        return first["id"], "Only route with complete forecasts and no No Travel sections."
+    second = ordered[1]
+    for a, b, unit in zip(rank_key(first), rank_key(second),
+                          ["Severe miles", "High miles", "average risk", "travel time"]):
+        if a < b:
+            if unit.endswith("miles"):
+                reason = f"{b-a:.2f} fewer {unit}" if b-a >= .01 else f"Slightly fewer {unit}"
+            else:
+                reason = "Lower average risk" if unit == "average risk" else "Shorter travel time"
+            return first["id"], f"{reason} than Route {second['id']}."
+    return first["id"], "Equal risk and duration. First route in provider order."

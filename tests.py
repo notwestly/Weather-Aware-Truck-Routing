@@ -1,5 +1,10 @@
 from unittest.mock import patch
 from django.test import SimpleTestCase
+from datetime import datetime, timedelta, timezone
+from geometry import samples
+from risk import risk, recommend, summarize
+from weather import measure, batch, WIND
+from api import alternatives
 from providers import ProviderError
 
 TRIP = dict(origin=[-87, 41], destination=[-86, 40], load=35000, departure="2099-01-01T06:00:00-06:00")
@@ -28,8 +33,134 @@ class ApiTests(SimpleTestCase):
     @patch.dict("os.environ", TOMTOM_API_KEY="test")
     def test_progress_keys(self, get_json):
         from providers import truck_routes
-        from datetime import datetime, timezone
         truck_routes(TRIP["origin"], TRIP["destination"], datetime.now(timezone.utc))
         params = get_json.call_args.args[1]
         self.assertEqual(params["travelMode"], "truck")
         self.assertEqual(params["extendedRouteRepresentation"], ["distance", "travelTime"])
+
+class RiskTests(SimpleTestCase):
+    def test_boundaries(self):
+        for i, cases in enumerate([
+            [(24.999,0),(25,1),(34.999,1),(35,2),(44.999,2),(45,3),(54.999,3),(55,4)],
+            [(.0999,0),(.1,1),(.2499,1),(.25,2),(.4999,2),(.5,3),(1,3),(1.001,4)],
+            [(.4999,0),(.5,1),(.9999,1),(1,2),(1.999,2),(2,3),(3,3),(3.001,4)],
+        ]):
+            for value, expected in cases:
+                values = [0,0,0]
+                values[i] = value
+                with self.subTest(values=values):
+                    self.assertEqual(risk(*values, 0)[0], expected)
+
+    def test_load_and_missing(self):
+        for values, expected in [
+            ((45,0,0,30000),3), ((45,0,0,30001),4), ((35,0,0,40000),2),
+            ((35,0,0,40001),3), ((55,0,0,0),4), ((25,.25,2,0),3),
+            ((None,0,0,0),-1), ((55,None,0,0),4), ((None,1.1,0,0),4),
+        ]:
+            self.assertEqual(risk(*values)[0], expected)
+        self.assertIn("Severe", risk(45,None,0,0)[1])
+
+    def test_weighted(self):
+        route = dict(miles=10, checkpoints=[dict(weight=8,risk=0),dict(weight=2,risk=3)])
+        summarize(route)
+        self.assertEqual(route["average"], .6)
+        for risk_index in [4,-1]:
+            route["checkpoints"][0]["risk"] = risk_index
+            summarize(route)
+            self.assertFalse(route["eligible"])
+            self.assertIsNone(recommend([route])[0])
+
+    def test_ranking(self):
+        def route(name, severe, high, average, time):
+            return dict(id=name, eligible=True, exposure=[0,0,high,severe,0,0],
+                        average=average, seconds=time)
+        result = recommend([route("A",10,0,.36,15600), route("B",0,5,.49,17100),
+                            route("C",0,15,.42,16200)])
+        self.assertEqual(result[0], "B")
+        self.assertIn("10.00 fewer High", result[1])
+        base = route("A",1,1,1,100)
+        for args in [(0,2,2,200),(1,0,2,200),(1,1,.9,200),(1,1,1,99)]:
+            self.assertEqual(recommend([base,route("B",*args)])[0], "B")
+        self.assertEqual(recommend([base,base|{"id":"B"}])[0], "A")
+
+
+class TimingTests(SimpleTestCase):
+    def test_partial_and_progress(self):
+        pts = [[0,0],[1,0],[1,1]]
+        progress = [dict(pointIndex=1,distanceInMeters=25*1609.344,travelTimeInSeconds=900)]
+        result = samples(pts,progress,62,3000,25)
+        self.assertEqual([p["weight"] for p in result], [12.5,25,18.5,6])
+        self.assertEqual(result[1]["seconds"], 900)
+        self.assertEqual(result[1]["point"], [1,0])
+        self.assertEqual(result[-1]["point"], pts[-1])
+        for length in (1,10,50,51.1,62):
+            for interval in (10,25,50):
+                points = samples(pts,[],length,3600,interval)
+                self.assertAlmostEqual(sum(p["weight"] for p in points), length)
+                self.assertEqual(len({p["miles"] for p in points}), len(points))
+
+    def test_shared_location_cross_zone(self):
+        start = datetime.fromisoformat("2026-12-01T06:00:00-06:00")
+        ts = start.timestamp()
+        row = {"hourly":{"time":[ts,ts+3600],WIND:[20,40],
+                         "rain":[0,.25],"showers":[0,.25],"snowfall":[0,1]}}
+        self.assertEqual(measure(row,start), (20,0,0))
+        self.assertEqual(measure(row,datetime.fromisoformat("2026-12-01T07:30:00-05:00")), (30,.5,1))
+        self.assertEqual(measure(row,start+timedelta(hours=2)), (None,None,None))
+
+    @patch("weather.get_json",return_value={"hourly_units":{WIND:"km/h"}})
+    def test_wrong_units(self, get_json):
+        self.assertFalse(batch([(0,0)], 72))
+
+    def test_expired(self):
+        self.assertEqual(self.client.get("/api/plans/gone/corridor").status_code, 410)
+
+    @patch("api.truck_routes")
+    def test_duplicates(self, routes):
+        raw = {"legs":[{"points":[dict(longitude=x,latitude=0) for x in (1,2)]}],
+               "summary":{"lengthInMeters":3000,"travelTimeInSeconds":300}}
+        routes.return_value=[raw,raw]
+        data, warnings = alternatives(TRIP | {"departure":datetime.now(timezone.utc),"interval":25})
+        self.assertEqual(len(data), 1)
+        self.assertEqual(routes.call_count, 2)
+        self.assertTrue(warnings)
+
+class PlanIntegrationTests(SimpleTestCase):
+    @patch("api.forecasts")
+    @patch("api.truck_routes")
+    def test_load_changes_eligibility_and_corridor(self, routes, forecasts):
+        start = datetime.fromisoformat(TRIP["departure"])
+        routes.return_value = [
+            {"legs": [{"points": [dict(longitude=x, latitude=41) for x in (-87, -86)]}],
+             "summary": {"lengthInMeters": 16093, "travelTimeInSeconds": 1800}}
+        ]
+        row = {"hourly": {"time": [start.timestamp()+3600*i for i in range(49)],
+                          WIND: [45]*24 + [35]*24 + [55],
+                          "rain": [0]*49, "showers": [0]*49, "snowfall": [0]*49}}
+        forecasts.side_effect = lambda points, end: {tuple(p): row for p in points}
+        for load, expected in [(30000,"A"), (30001,None)]:
+            result = self.client.post("/api/plan", TRIP | {"load": load},
+                                      content_type="application/json").json()
+            self.assertEqual(result["recommended"], expected)
+        grid = self.client.get(f"/api/plans/{result['id']}/corridor").json()
+        self.assertEqual(len(grid["frames"]), 49)
+        self.assertEqual([grid["frames"][i][0] for i in [0,24,48]], [4,2,4])
+        self.assertEqual(len(grid["cells"]), len(set(map(tuple, grid["cells"]))))
+        forecasts.side_effect = None
+        forecasts.return_value = {}
+        missing = self.client.post("/api/plan", TRIP, content_type="application/json").json()
+        self.assertIsNone(missing["recommended"])
+        self.assertGreater(missing["routes"][0]["exposure"][-1], 0)
+
+    @patch("weather.batch")
+    def test_batch_reuses_series(self, fetch):
+        from weather import forecasts
+        from django.core.cache import cache
+        cache.clear()
+        point = (-75.1, 40.0)
+        fetch.return_value = {point: {"hourly": {}}}
+        end = datetime.now(timezone.utc) + timedelta(hours=50)
+        forecasts([point, point], end)
+        forecasts([point], end)
+        self.assertEqual(fetch.call_count, 1)
+        self.assertEqual(fetch.call_args.args[0], [point])

@@ -1,3 +1,12 @@
+import {
+  colors,
+  labels,
+  color,
+  drawRoutes,
+  emphasize,
+  drawGrid,
+  type Grid,
+} from "./layers";
 import { createRoot } from "react-dom/client";
 import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
@@ -28,14 +37,36 @@ export async function request<T>(
   return data;
 }
 
+export type Checkpoint = {
+  point: [number, number];
+  miles: number;
+  eta: string;
+  zone: string;
+  wind: number | null;
+  rain: number | null;
+  snow: number | null;
+  risk: number;
+  reason: string;
+};
 export type Line = {
+  checkpoints: Checkpoint[];
+  exposure: number[];
+  eligible: boolean;
+  average: number | null;
   id: string;
   geometry: GeoJSON.LineString;
   miles: number;
   seconds: number;
   arrival: string;
 };
-type Plan = { routes: Line[] };
+export type Plan = {
+  id: string;
+  routes: Line[];
+  departure: string;
+  recommended: string | null;
+  reason: string;
+  warnings: string[];
+};
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const clock = (date: string) =>
   new Date(date).toLocaleString("en-US", {
@@ -151,6 +182,83 @@ function Summary({ route: r }: { route: Line }) {
   );
 }
 
+function Forecast({ map, plan }: { map: maplibregl.Map; plan: Plan }) {
+  const [grid, setGrid] = useState<Grid>();
+  const [hour, setHour] = useState(0);
+  const [failure, setFailure] = useState("");
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    request<Grid>("plans/" + plan.id + "/corridor", ctrl.signal)
+      .then(setGrid)
+      .catch((err) => {
+        if (!ctrl.signal.aborted) setFailure(err.message);
+      });
+    return () => ctrl.abort();
+  }, [plan]);
+  useEffect(() => {
+    if (grid) return drawGrid(map, grid);
+  }, [map, grid]);
+  useEffect(() => {
+    if (!grid) return;
+    map.setLayoutProperty(
+      "forecast",
+      "visibility",
+      visible ? "visible" : "none",
+    );
+    const frame = requestAnimationFrame(() =>
+      map.setPaintProperty("forecast", "fill-color", color("h" + hour)),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [grid, visible, hour, map]);
+  const when = clock(
+    new Date(+new Date(plan.departure) + hour * 3600000).toISOString(),
+  );
+  return (
+    <section className="forecast">
+      <div className="row">
+        <label>
+          <input
+            type="checkbox"
+            checked={visible}
+            onChange={(e) => setVisible(e.target.checked)}
+          />
+          Corridor weather
+        </label>
+        <b>
+          {grid ? "+" + hour + "h · " + when : failure || "Loading forecast…"}
+        </b>
+      </div>
+      {grid && visible && (
+        <div className="slider">
+          <span>0h</span>
+          <input
+            type="range"
+            aria-label="Forecast hour"
+            aria-valuetext={when}
+            min={0}
+            max={48}
+            value={hour}
+            onChange={(e) => setHour(+e.target.value)}
+          />
+          <span>48h</span>
+        </div>
+      )}
+      <div className="legend">
+        {labels.map((label, i) => (
+          <span key={label}>
+            <i style={{ background: colors[i] }} />
+            {label}
+          </span>
+        ))}
+      </div>
+      {grid && grid.frames[hour].includes(-1) && (
+        <small>Gray cells have no complete forecast.</small>
+      )}
+    </section>
+  );
+}
+
 function App() {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<maplibregl.Map>();
@@ -186,48 +294,15 @@ function App() {
       .addTo(map);
     map.flyTo({ center: p.point, zoom: 11 });
   }
+  const [selected, choose] = useState("A");
   useEffect(() => {
     if (!map || !plan) return;
     pin.current?.remove();
-    const bounds = new maplibregl.LngLatBounds();
-    const markers: maplibregl.Marker[] = [];
-    for (const r of plan.routes) {
-      const coords = r.geometry.coordinates as [number, number][];
-      coords.forEach((p) => bounds.extend(p));
-      map.addSource(r.id, { type: "geojson", data: r.geometry });
-      map.addLayer({
-        id: r.id,
-        type: "line",
-        source: r.id,
-        paint: { "line-width": 6, "line-color": "#076e69" },
-        layout: { "line-join": "round" },
-      });
-      if (r === plan.routes[0])
-        for (const point of [coords[0], coords[coords.length - 1]])
-          markers.push(
-            new maplibregl.Marker({ color: "#0d4344" })
-              .setLngLat(point)
-              .addTo(map),
-          );
-    }
-    const mobile = innerWidth < 740;
-    map.fitBounds(bounds, {
-      padding: {
-        left: mobile ? 36 : 430,
-        right: 70,
-        top: mobile ? innerHeight * 0.5 : 70,
-        bottom: 80,
-      },
-      duration: 500,
-    });
-    return () => {
-      markers.forEach((m) => m.remove());
-      for (const r of plan.routes) {
-        map.removeLayer(r.id);
-        map.removeSource(r.id);
-      }
-    };
+    return drawRoutes(map, plan, choose);
   }, [map, plan]);
+  useEffect(() => {
+    if (map && plan) emphasize(map, plan, selected);
+  }, [map, plan, selected]);
   function reset() {
     active.current?.abort();
     setPlan(undefined);
@@ -251,7 +326,7 @@ function App() {
           throw Error("No match for " + p.label + ". Try another address.");
         if (
           items.length > 1 &&
-          !["Chicago, IL", "Indianapolis, IN"].includes(p.label)
+          items[0].label.toLowerCase() !== p.label.toLowerCase() + ", us"
         )
           throw Error("Choose a specific search result for " + p.label + ".");
         return items[0];
@@ -264,9 +339,13 @@ function App() {
         origin: a.point,
         destination: b.point,
         load: Number(data.get("load")),
+        interval: Number(data.get("interval")),
         departure: new Date(String(data.get("departure"))).toISOString(),
       });
-      if (!ctrl.signal.aborted) setPlan(result);
+      if (!ctrl.signal.aborted) {
+        choose(result.recommended || "A");
+        setPlan(result);
+      }
     } catch (err) {
       if (!ctrl.signal.aborted) setError((err as Error).message);
     } finally {
@@ -287,7 +366,7 @@ function App() {
             Truck planner
           </small>
         </header>
-        <form onSubmit={submit} onChange={reset}>
+        <form hidden={!!plan} onSubmit={submit} onChange={reset}>
           <div className="places">
             <LocationField
               title="Origin"
@@ -329,28 +408,115 @@ function App() {
               defaultValue={initial}
             />
           </label>
-          <label>
-            Load (lb)
-            <input
-              name="load"
-              type="number"
-              min="0"
-              required
-              defaultValue="35000"
-            />
-          </label>
+          <div className="pair">
+            <label>
+              Load (lb)
+              <input
+                name="load"
+                type="number"
+                min="0"
+                required
+                defaultValue="35000"
+              />
+            </label>
+            <label>
+              Checkpoints
+              <select name="interval" defaultValue="25">
+                {[10, 25, 50].map((n) => (
+                  <option key={n} value={n}>
+                    Every {n} mi
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           <button className="primary" disabled={busy}>
             <Search size={18} />
             {busy ? "Planning…" : "Find routes"}
           </button>
         </form>
         {error && <p role="alert">{error}</p>}
-        {plan?.routes.map((r) => (
-          <div key={r.id} className="summary">
-            <Summary route={r} />
+
+        {plan && (
+          <div className="comparison">
+            <div className="row">
+              <strong>
+                {from.label.replace(/, US$/, "")} →{" "}
+                {to.label.replace(/, US$/, "")}
+              </strong>
+              <button onClick={reset}>Edit trip</button>
+            </div>
+            <div className="reason">
+              <strong>
+                {plan.recommended
+                  ? "Route " + plan.recommended + " recommended"
+                  : "No recommendation"}
+              </strong>
+              <p>{plan.reason}</p>
+            </div>
+            {plan.warnings.map((w) => (
+              <p key={w}>{w}</p>
+            ))}
+            {plan.routes.map((r) => (
+              <button
+                key={r.id}
+                className="summary"
+                aria-pressed={selected === r.id}
+                onClick={() => {
+                  map
+                    ?.getContainer()
+                    .querySelector<HTMLButtonElement>(
+                      ".maplibregl-popup-close-button",
+                    )
+                    ?.click();
+                  choose(r.id);
+                }}
+              >
+                <Summary route={r} />
+                <div className="bar">
+                  {r.exposure.map((m, i) => (
+                    <span
+                      key={i}
+                      style={{
+                        width: (100 * m) / r.miles + "%",
+                        background: colors[i],
+                      }}
+                      title={labels[i] + " " + m.toFixed(2) + " mi"}
+                    />
+                  ))}
+                </div>
+                <div>
+                  {r.exposure[3].toFixed(1)} mi Severe ·{" "}
+                  {r.exposure[2].toFixed(1)} mi High
+                </div>
+                {r.exposure[4] > 0 && (
+                  <div className="blocked">
+                    No Travel · {r.exposure[4].toFixed(1)} mi
+                  </div>
+                )}
+                {r.exposure[5] > 0 && (
+                  <div className="blocked">
+                    Missing weather · {r.exposure[5].toFixed(1)} mi
+                  </div>
+                )}
+              </button>
+            ))}
+            <small>
+              Choose a dot for its local ETA and risk. Route scores stay fixed
+              as you scrub the forecast. Weather by{" "}
+              <a
+                href="https://open-meteo.com/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open-Meteo
+              </a>
+              .
+            </small>
           </div>
-        ))}
+        )}
       </aside>
+      {map && plan && <Forecast key={plan.id} map={map} plan={plan} />}
     </main>
   );
 }
