@@ -1,0 +1,89 @@
+export type Place = { label: string; point: [number, number] | null };
+export { preview as request } from "./preview";
+export type Checkpoint = {
+  point: [number, number];
+  miles: number;
+  eta: string;
+  zone: string;
+  wind: number | null;
+  rain: number | null;
+  snow: number | null;
+  risk: number;
+  reason: string;
+};
+export type Line = {
+  checkpoints: Checkpoint[];
+  exposure: number[];
+  eligible: boolean;
+  average: number | null;
+  id: string;
+  geometry: import("geojson").LineString;
+  miles: number;
+  seconds: number;
+  arrival: string;
+};
+export type Plan = {
+  id: string;
+  routes: Line[];
+  departure: string;
+  recommended: string | null;
+  reason: string;
+  warnings: string[];
+};
+
+export const zones = [
+  ...new Set([
+    "America/Chicago",
+    "America/New_York",
+    "America/Denver",
+    "America/Los_Angeles",
+    "America/Phoenix",
+    "America/Anchorage",
+    "Pacific/Honolulu",
+    "Asia/Manila",
+    "UTC",
+    ...Intl.supportedValuesOf("timeZone"),
+  ]),
+];
+export const intervals = [5, 10, 25, 50];
+export const distance = (miles: number, km: boolean) =>
+  (miles * (km ? 1.609344 : 1)).toFixed(1) + (km ? " km" : " mi");
+export const clock = (iso: string, zone: string) =>
+  new Date(iso).toLocaleString("en-US", {
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: zone,
+    timeZoneName: "short",
+  });
+export function localInput(ms: number, zone: string) {
+  const parts = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(ms);
+  const field = (k: string) => parts.find((p) => p.type === k)!.value;
+  return (
+    [field("year"), field("month"), field("day")].join("-") +
+    "T" +
+    field("hour") +
+    ":" +
+    field("minute")
+  );
+}
+// Validate both offsets around a DST transition. A repeated wall time picks the first occurrence.
+export function utcTime(wall: string, zone: string) {
+  const target = Date.parse(wall + "Z");
+  for (const offset of [-86400000, 86400000]) {
+    const probe = target + offset;
+    const candidate =
+      target + probe - Date.parse(localInput(probe, zone) + "Z");
+    if (localInput(candidate, zone) === wall)
+      return new Date(candidate).toISOString();
+  }
+  throw Error("That time is skipped by daylight saving. Choose another time.");
+}

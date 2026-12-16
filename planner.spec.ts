@@ -1,75 +1,158 @@
-import { test, expect } from "@playwright/test";
-test("select places and swap", async ({ page }) => {
-  await page.goto("/");
-  await page.getByLabel("Origin").fill("Milwaukee, WI");
-  await page.locator(".result").first().click({ timeout: 15000 });
-  await page.getByLabel("Swap locations").click();
-  await expect(page.getByLabel("Destination")).toHaveValue(/Milwaukee/);
-});
-test("truck trip", async ({ page }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+import { test, expect, type Page } from "@playwright/test";
+const failures = new WeakMap<Page, string[]>();
+test.beforeEach(async ({ page }) => {
+  const issues: string[] = [];
+  failures.set(page, issues);
+  page.on("pageerror", (e) => issues.push(e.message));
   page.on("console", (m) => {
-    if (m.type() === "error") console.log(m.text().slice(0, 100));
+    if (m.type() === "error") console.log(m.text().slice(0, 110));
   });
-  let requests = 0;
-  page.on("request", (r) => {
-    if (r.url().includes("/api/")) requests++;
+  await page.route("**/api/**", (route) => {
+    issues.push("Unexpected API request");
+    return route.abort();
   });
-  await page.goto("/");
-  const corridor = page.waitForResponse((r) => r.url().endsWith("/corridor"));
-  const response = page.waitForResponse((r) => r.url().endsWith("/api/plan"));
-  await page.getByText("Find routes").click();
-  const r = await response;
-  const data = await r.json();
-  console.log(
-    r.status(),
-    data.error,
-    data.routes?.map((a: any) => [a.miles, a.seconds]),
-  );
-  expect(r.ok()).toBeTruthy();
-  await expect(page.locator(".summary").first()).toContainText("Arrive");
-  await expect(page.locator(".maplibregl-marker")).toHaveCount(2, {
-    timeout: 20000,
+});
+test.afterEach(({ page }) => {
+  expect(failures.get(page)).toEqual([]);
+});
+async function layout(page: Page) {
+  const result = await page.evaluate(() => {
+    const controls = Array.from(
+      document.querySelectorAll("form input,form select,form button"),
+      (el) => {
+        const r = el.getBoundingClientRect();
+        const clip = el.closest(".fields")?.getBoundingClientRect();
+        return {
+          left: r.left,
+          right: r.right,
+          top: Math.max(r.top, clip?.top ?? 0),
+          bottom: Math.min(r.bottom, clip?.bottom ?? innerHeight),
+        };
+      },
+    ).filter((r) => r.right > r.left && r.bottom > r.top);
+    const collision = controls.some((a, i) =>
+      controls
+        .slice(i + 1)
+        .some(
+          (b) =>
+            Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+            Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1,
+        ),
+    );
+    const map = document.querySelector(".map")!.getBoundingClientRect();
+    const pane = document.querySelector("aside")!.getBoundingClientRect();
+    return {
+      collision,
+      overflow: document.documentElement.scrollWidth > innerWidth,
+      cut: controls.some((r) => r.left < 0 || r.right > innerWidth),
+      overlap: map.left + 1 < pane.right && map.bottom > pane.top + 1,
+      h: map.height,
+    };
   });
-  expect(data.routes.length).toBeGreaterThan(0);
-  expect(data.routes[0].checkpoints.length).toBeGreaterThan(2);
-  const slider = page.getByRole("slider");
-  await expect(slider).toBeVisible({ timeout: 25000 });
-  const grid = await (await corridor).json();
-  expect(grid.frames).toHaveLength(49);
-  expect(
-    grid.frames.every((row: number[]) => row.length === grid.cells.length),
-  ).toBeTruthy();
-  const count = requests;
-  await page.waitForTimeout(1500);
-  await page.screenshot({ path: "tmp/start.png" });
-  const pin = await page.locator(".endpoint").first().boundingBox();
-  await page.mouse.click(pin!.x + pin!.width / 2, pin!.y + pin!.height + 10);
-  await expect(page.locator(".maplibregl-popup")).toContainText("ETA");
-  await page.screenshot({ path: "tmp/checkpoint.png" });
-  await page.locator(".maplibregl-popup-close-button").click();
-  if (data.routes.length > 1) {
-    await page.locator(".summary").nth(1).click();
-    await expect(page.locator(".summary").nth(1)).toHaveAttribute(
+  expect(result.collision).toBe(false);
+  expect(result.cut || result.overflow || result.overlap).toBe(false);
+  expect(result.h).toBeGreaterThan(180);
+}
+
+for (const [name, width, height] of [
+  ["laptop", 1366, 768],
+  ["zoom", 805, 370],
+  ["mobile", 402, 874],
+  ["small", 360, 680],
+] as const) {
+  test(name + " responsive mock trip", async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await expect(page.getByLabel("Toggle 3D")).toBeEnabled({ timeout: 25000 });
+    await page.getByText("Edit trip").click();
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: "tmp/" + name + "-form.png" });
+    await layout(page);
+    for (const control of await page
+      .locator("form input,form button,form select")
+      .all()) {
+      await control.scrollIntoViewIfNeeded();
+      await control.click({ trial: true, timeout: 3000 });
+    }
+    await page.locator(".fields").evaluate((e) => e.scrollTo(0, 0));
+    await expect(page.getByLabel("Time zone")).toHaveValue("America/Chicago");
+    if (name === "mobile") {
+      await page.getByText("Sominot – Marawi").click();
+      await expect(page.getByLabel("Time zone")).toHaveValue("Asia/Manila");
+      await page.getByLabel("Distance units").click();
+      await page.getByLabel("Weight units").click();
+      await expect(page.getByLabel("Load (kg)")).toHaveValue("15875.73295");
+      await page.getByLabel("Checkpoints").press("Home");
+      await expect(page.getByText("Every 8.0 km")).toBeVisible();
+    }
+    await page.getByText("Find routes").click();
+    await expect(page.locator(".summary")).toHaveCount(3);
+    const slider = page.getByLabel("Forecast hour");
+    await expect(slider).toBeVisible();
+    await page.waitForTimeout(1400);
+    await layout(page);
+    await page.screenshot({ path: "tmp/" + name + ".png" });
+    const scores = await page.locator(".summary").allTextContents();
+    await page.locator(".summary").nth(2).click();
+    await expect(page.locator(".summary").nth(2)).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-  }
-  await slider.focus();
-  await slider.press("End");
-  await expect(slider).toHaveValue("48");
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: "tmp/end.png" });
-  await slider.press("Home");
-  for (let i = 0; i < 24; i++) await slider.press("ArrowRight");
-  await expect(slider).toHaveValue("24");
-  await page.waitForTimeout(400);
-  expect(requests).toBe(count);
-  expect(errors).toEqual([]);
-  await page.screenshot({ path: "tmp/trip.png" });
-  await page.getByText("Edit trip").click();
-  await expect(page.locator(".maplibregl-marker")).toHaveCount(0);
-  await expect(page.getByLabel("Origin")).toBeVisible();
-  expect(errors).toEqual([]);
-});
+    await expect(page.getByText("Route B recommended")).toBeVisible();
+    await slider.press("End");
+    await expect(slider).toHaveValue("48");
+    await page.waitForTimeout(350);
+    if (name === "laptop") await page.screenshot({ path: "tmp/end4.png" });
+    await slider.press("Home");
+    for (let i = 0; i < 24; i++) await slider.press("ArrowRight");
+    await expect(slider).toHaveValue("24");
+    await expect(page.locator(".summary")).toHaveText(scores);
+    await page.getByLabel("Play forecast").click();
+    await expect(slider).not.toHaveValue("24");
+    await page.getByLabel("Pause forecast").click();
+    await page.getByLabel("Toggle 3D").click();
+    await expect(page.getByLabel("Toggle 3D")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await page.locator(".toggle").click();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: "tmp/" + name + "-tilt.png" });
+    await page.getByLabel("Fit trip").click();
+    await page.locator(".toggle").click();
+    await page.getByText("Edit trip").click();
+    await expect(page.locator(".endpoint")).toHaveCount(0);
+  });
+}
+
+test('inspect checkpoints and verify forecast repaint', async({page})=>{
+ await page.goto('/')
+ const slider=page.getByLabel('Forecast hour')
+ await expect(slider).toBeVisible({timeout:15000})
+ await page.waitForTimeout(1700)
+ const pin=await page.locator('.endpoint').first().boundingBox()
+ await page.mouse.click(pin!.x+pin!.width/2,pin!.y+pin!.height+10)
+ await expect(page.locator('.maplibregl-popup')).toContainText('ETA')
+ await page.screenshot({path:'tmp/checkpoint4.png'})
+ await page.locator('.maplibregl-popup-close-button').click()
+ const canvas=page.locator('.maplibregl-canvas')
+ const at=async(hour:number)=>{
+ await slider.fill(String(hour))
+ await page.waitForTimeout(400)
+ return canvas.screenshot()
+ }
+ const zero=await at(0),mid=await at(24),end=await at(48)
+ expect(mid.equals(zero)||end.equals(mid)||end.equals(zero)).toBe(false)
+ await page.getByLabel('Weather layer').selectOption('off')
+ await expect(slider).toBeHidden()
+ await page.getByLabel('Weather layer').selectOption('demo')
+ await expect(slider).toBeVisible()
+ await page.getByText('Edit trip').click()
+ await page.getByLabel('Origin').fill('Chi')
+ await page.locator('.result').first().click()
+ await page.getByLabel('Swap locations').click()
+ await expect(page.getByLabel('Destination')).toHaveValue(/Chicago/)
+ await page.getByLabel('Time zone').selectOption('America/Los_Angeles')
+ await page.getByText('Find routes').click()
+ await expect(page.locator('.summary').first()).toContainText(/P[DS]T/)
+})
