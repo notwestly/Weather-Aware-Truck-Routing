@@ -15,3 +15,16 @@ REST_FRAMEWORK = {
 }
 USE_TZ = True
 TIME_ZONE = "UTC"
+
+MIDDLEWARE = ["django.middleware.gzip.GZipMiddleware"]
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "providers",
+        "OPTIONS": {"MAX_ENTRIES": 1500},
+    },
+    "plans": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "plans",
+    },
+}

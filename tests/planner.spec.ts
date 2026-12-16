@@ -145,6 +145,11 @@ test("inspect checkpoints and verify forecast repaint", async ({ page }) => {
   await page.mouse.click(pin!.x + pin!.width / 2, pin!.y + pin!.height + 10);
   await expect(page.locator(".maplibregl-popup")).toContainText("ETA");
   await page.screenshot({ path: "tmp/checkpoint4.png" });
+  await page.getByRole("button", { name: "Units", exact: true }).click();
+  await page.getByRole("button", { name: "km", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".maplibregl-popup")).toContainText("km");
+  await expect(page.locator(".map")).toHaveAttribute("data-hour", "0");
   await page.locator(".maplibregl-popup-close-button").click();
   const canvas = page.locator(".maplibregl-canvas");
   const at = async (hour: number) => {

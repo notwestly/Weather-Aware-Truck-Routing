@@ -256,7 +256,8 @@ class PlanIntegrationTests(SimpleTestCase):
     @patch("backend.api.forecasts")
     @patch("backend.routing.truck_routes")
     def test_load_changes_eligibility_and_corridor(self, routes, forecasts):
-        start = datetime.fromisoformat(TRIP["departure"])
+        start = (datetime.now(UTC) + timedelta(hours=1)).replace(microsecond=0)
+        current_trip = TRIP | {"departure": start.isoformat()}
         routes.return_value = [
             {
                 "sections": [ROAD],
@@ -278,7 +279,9 @@ class PlanIntegrationTests(SimpleTestCase):
         forecasts.side_effect = lambda points, end: {tuple(p): row for p in points}
         for load, expected in [(30000, "A"), (30001, None)]:
             result = self.client.post(
-                "/api/plan", TRIP | {"load": load}, content_type="application/json"
+                "/api/plan",
+                current_trip | {"load": load},
+                content_type="application/json",
             ).json()
             self.assertEqual(result["recommended"], expected)
         grid = self.client.get(f"/api/plans/{result['id']}/corridor").json()
@@ -288,10 +291,45 @@ class PlanIntegrationTests(SimpleTestCase):
         forecasts.side_effect = None
         forecasts.return_value = {}
         missing = self.client.post(
-            "/api/plan", TRIP, content_type="application/json"
+            "/api/plan", current_trip, content_type="application/json"
         ).json()
         self.assertIsNone(missing["recommended"])
         self.assertGreater(missing["routes"][0]["exposure"][-1], 0)
+
+    @patch("backend.api.forecasts")
+    @patch("backend.routing.truck_routes")
+    def test_remote_departure_skips_unusable_forecasts(self, routes, forecasts):
+        routes.return_value = [
+            {
+                "sections": [ROAD],
+                "legs": [
+                    {"points": [{"longitude": x, "latitude": 41} for x in (-87, -86)]}
+                ],
+                "summary": {"lengthInMeters": 80000, "travelTimeInSeconds": 36000},
+            }
+        ]
+        result = self.client.post(
+            "/api/plan", TRIP, content_type="application/json"
+        ).json()
+        self.assertIsNone(result["recommended"])
+        path = f"/api/plans/{result['id']}/corridor"
+        grid = self.client.get(path).json()
+        self.assertEqual(len(grid["frames"]), 49)
+        self.assertEqual(set(grid["frames"][0]), {-1})
+        self.assertEqual(
+            self.client.get(path, HTTP_ACCEPT_ENCODING="gzip")["Content-Encoding"],
+            "gzip",
+        )
+        forecasts.assert_not_called()
+        # A trip that straddles the window still gets its first forecasts.
+        forecasts.return_value = {}
+        start = datetime.now(UTC) + timedelta(hours=381)
+        self.client.post(
+            "/api/plan",
+            TRIP | {"departure": start.isoformat()},
+            content_type="application/json",
+        )
+        self.assertEqual(forecasts.call_args.args[0], [[-87, 41]])
 
     @patch("backend.weather.batch")
     def test_batch_reuses_series(self, fetch):

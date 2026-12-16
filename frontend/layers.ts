@@ -3,24 +3,8 @@ import maplibregl, {
   type Map as RoadMap,
 } from "maplibre-gl";
 import type { Plan, Checkpoint } from "./trip";
-import { distance } from "./trip";
+import { colors, labels, distance } from "./trip";
 
-export const colors = [
-  "#158560",
-  "#d6a112",
-  "#ef721d",
-  "#dc3940",
-  "#77254f",
-  "#87949f",
-];
-export const labels = [
-  "Low",
-  "Moderate",
-  "High",
-  "Severe",
-  "No Travel",
-  "Unknown",
-];
 export type Grid = {
   cells: [number, number][];
   size: [number, number];
@@ -75,8 +59,9 @@ export function drawRoutes(
   map: RoadMap,
   plan: Plan,
   choose: (id: string) => void,
-  km: boolean,
 ) {
+  let km = false;
+  let inspected: { checkpoint: Checkpoint; id: string } | undefined;
   const pins: maplibregl.Marker[] = [];
   const popup = new maplibregl.Popup({ offset: 12, closeOnClick: false });
   const ids: string[] = [];
@@ -152,26 +137,43 @@ export function drawRoutes(
       const c = plan.routes.find((r) => r.id === id)!.checkpoints[
         feature.properties.index
       ];
+      inspected = { checkpoint: c, id };
       popup
         .setLngLat(c.point)
         .setDOMContent(inspect(c, id, km))
         .addTo(map);
     }
   }
+  let frame = 0;
   function hover(e: maplibregl.MapMouseEvent) {
-    map.getCanvas().style.cursor = hit(e) ? "pointer" : "";
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      map.getCanvas().style.cursor = hit(e) ? "pointer" : "";
+    });
   }
   map.on("click", click);
   map.on("mousemove", hover);
-  return () => {
-    map.off("click", click);
-    map.off("mousemove", hover);
-    popup.remove();
-    pins.forEach((m) => m.remove());
-    ids.forEach((id) => {
-      map.removeLayer(id);
-      map.removeSource(id);
-    });
+  return {
+    setUnits(metric: boolean) {
+      km = metric;
+      if (inspected && popup.isOpen())
+        popup.setDOMContent(inspect(inspected.checkpoint, inspected.id, km));
+    },
+    close() {
+      popup.remove();
+    },
+    dispose() {
+      cancelAnimationFrame(frame);
+      map.getCanvas().style.cursor = "";
+      map.off("click", click);
+      map.off("mousemove", hover);
+      popup.remove();
+      pins.forEach((m) => m.remove());
+      ids.forEach((id) => {
+        map.removeLayer(id);
+        map.removeSource(id);
+      });
+    },
   };
 }
 
@@ -325,17 +327,17 @@ function createLayout(grid: Grid) {
     index[Math.round((north - y) / dy) * cols + Math.round((x - west) / dx)] =
       i;
   });
-  return { west, east, north, south, cols, rows, index };
+  // Every channel shares the same cell geometry, including the transparent gaps.
+  const pixels = new ImageData((cols - 1) * 7, (rows - 1) * 7);
+  return { west, east, north, south, cols, index, pixels };
 }
 
 // Interpolate between adjacent samples. Unsampled cells fade out, missing data stays gray.
 function raster(grid: Grid, hour: number) {
   const palette = parseColors(grid.palette ?? colors);
-  const { cols, rows, index } = layout(grid);
-  const width = (cols - 1) * 7,
-    height = (rows - 1) * 7;
-  const img = new ImageData(width, height),
-    frame = grid.frames[hour];
+  const { cols, index, pixels: img } = layout(grid);
+  const { width, height } = img;
+  const frame = grid.frames[hour];
   for (let py = 0; py < height; py++)
     for (let px = 0; px < width; px++) {
       const x = px / 7,
@@ -388,9 +390,9 @@ export function paintGrid(
 export function drawGrid(map: RoadMap, grid: Grid) {
   const { west: w, south: s, east: e, north: n } = layout(grid);
   const canvas = document.createElement("canvas");
-  const { cols, rows } = layout(grid);
-  canvas.width = (cols - 1) * 7;
-  canvas.height = (rows - 1) * 7;
+  const { pixels } = layout(grid);
+  canvas.width = pixels.width;
+  canvas.height = pixels.height;
   map.addSource("forecast", {
     type: "canvas",
     canvas,

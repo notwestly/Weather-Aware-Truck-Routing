@@ -1,15 +1,8 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { Pause, Play, CloudSun } from "lucide-react";
 import type { Map as RoadMap } from "maplibre-gl";
-import { clock, isDemo, request, type Plan } from "./trip";
-import {
-  drawGrid,
-  paintGrid,
-  checkGrid,
-  colors,
-  labels,
-  type Grid,
-} from "./layers";
+import { clock, isDemo, request, colors, labels, type Plan } from "./trip";
+import { drawGrid, paintGrid, checkGrid, type Grid } from "./layers";
 
 const scales: Record<
   string,

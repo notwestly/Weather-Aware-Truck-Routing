@@ -1,12 +1,11 @@
 import { places, makePlan } from "./preview";
 import { createRoot } from "react-dom/client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useRef, lazy, Suspense } from "react";
 import {
   Route,
   ArrowDownUp,
   ArrowRight,
   ChevronDown,
-  Scan,
   Truck,
   MapPin,
   CheckCircle2,
@@ -14,7 +13,7 @@ import {
   Weight,
   Ruler,
 } from "lucide-react";
-import maplibregl from "maplibre-gl";
+import type { MapActions } from "./MapPanel";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "@fontsource-variable/archivo";
 import "./style.css";
@@ -31,10 +30,11 @@ import {
   type Plan,
 } from "./trip";
 import { CheckpointSlider, RecentTrips, useTripHistory } from "./TripControls";
-import { useRoadMap } from "./useRoadMap";
+
 import { LocationField } from "./LocationField";
-import { Forecast } from "./Forecast";
-import { colors, labels, drawRoutes, emphasize, fitTrip } from "./layers";
+
+import { colors, labels } from "./trip";
+const MapPanel = lazy(() => import("./MapPanel"));
 const zoneLabels: Record<string, string> = {
   "America/Los_Angeles": "Pacific · Los Angeles",
   "America/Chicago": "Central · Chicago",
@@ -44,7 +44,7 @@ const zoneLabels: Record<string, string> = {
   "Asia/Manila": "Manila · Philippines",
 };
 function App() {
-  const container = useRef<HTMLDivElement>(null);
+  const view = useRef<MapActions>(null);
   const [zone, setZone] = useState("America/Los_Angeles");
   const [wall, setWall] = useState(() =>
     localInput(Date.now() + 3600000, zone),
@@ -56,7 +56,7 @@ function App() {
   const unit = km ? "km" : "mi";
   const history = useTripHistory();
   const [collapsed, collapse] = useState(false);
-  const [tilt, setTilt] = useState(false);
+
   const [error, setError] = useState("");
   const [from, setFrom] = useState<Place>({
     label: "Chicago, IL",
@@ -81,37 +81,15 @@ function App() {
   const current = plan?.routes.find((r) => r.id === selected);
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
-  const pin = useRef<maplibregl.Marker | null>(null);
-  const { map, mapError, retryMap } = useRoadMap(container, plan, tilt);
   function focus(p: Place) {
-    if (!map || !p.point) return;
-    pin.current?.remove();
-    pin.current = new maplibregl.Marker({ color: "#e9891c" })
-      .setLngLat(p.point)
-      .addTo(map);
-    map.stop().easeTo({ center: p.point, zoom: 11, duration: 350 });
+    view.current?.focus(p);
   }
-
-  useEffect(() => {
-    if (!map || !plan) return;
-    pin.current?.remove();
-    return drawRoutes(map, plan, choose, km);
-  }, [map, plan, km]);
-  useEffect(() => {
-    if (map && plan) emphasize(map, plan, selected);
-  }, [map, plan, selected, km]);
   function recall([a, b]: [Place, Place]) {
     reset();
     setFrom(a);
     setTo(b);
     setWall(localInput(Date.now() + 3600000, zone));
-    pin.current?.remove();
-    if (a.point && b.point)
-      map?.fitBounds([a.point, b.point], {
-        padding: 35,
-        maxZoom: 12,
-        duration: 300,
-      });
+    view.current?.fitStops(a, b);
   }
   function reset() {
     active.current?.abort();
@@ -413,12 +391,7 @@ function App() {
                     className="summary"
                     aria-pressed={selected === r.id}
                     onClick={() => {
-                      map
-                        ?.getContainer()
-                        .querySelector<HTMLButtonElement>(
-                          ".maplibregl-popup-close-button",
-                        )
-                        ?.click();
+                      view.current?.closePopup();
                       choose(r.id);
                     }}
                   >
@@ -483,50 +456,20 @@ function App() {
           </section>
         )}
       </aside>
-      <section className="workspace">
-        <div className="mapPane">
-          <div ref={container} className="map" />
-          {mapError && (
-            <div className="mapMessage" role="alert">
-              {mapError}
-              {!map && <button onClick={retryMap}>Retry map</button>}
-            </div>
-          )}
-          <div className="tools">
-            <button
-              disabled={!map}
-              aria-label="Toggle 3D"
-              aria-pressed={tilt}
-              onClick={() => setTilt(!tilt)}
-            >
-              {tilt ? "2D" : "3D"}
-            </button>
-            <button
-              disabled={!map}
-              title="Fit trip"
-              aria-label="Fit trip"
-              onClick={() => {
-                if (map && plan) fitTrip(map, plan, tilt);
-                else if (from.point && to.point)
-                  map?.fitBounds([from.point, to.point], {
-                    padding: 35,
-                    maxZoom: 12,
-                  });
-                else
-                  map?.easeTo({
-                    center: from.point ?? to.point ?? [-86.65, 40.86],
-                    zoom: from.point || to.point ? 11 : 6.55,
-                  });
-              }}
-            >
-              <Scan size={17} />
-            </button>
-          </div>
-        </div>
-        {map && plan && (
-          <Forecast key={plan.id} map={map} plan={plan} zone={zone} />
-        )}
-      </section>
+      <Suspense
+        fallback={<section className="workspace">Loading map…</section>}
+      >
+        <MapPanel
+          ref={view}
+          plan={plan}
+          from={from}
+          to={to}
+          km={km}
+          zone={zone}
+          selected={selected}
+          choose={choose}
+        />
+      </Suspense>
     </main>
   );
 }

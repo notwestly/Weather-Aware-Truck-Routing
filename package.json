@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "playwright test"
+    "test": "playwright test --project=firefox",
+    "test:chrome": "playwright test --project=chrome"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.2.0",

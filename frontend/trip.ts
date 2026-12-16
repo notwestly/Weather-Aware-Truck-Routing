@@ -23,6 +23,23 @@ export async function request<T>(
   return data;
 }
 
+export const colors = [
+  "#158560",
+  "#d6a112",
+  "#ef721d",
+  "#dc3940",
+  "#77254f",
+  "#87949f",
+];
+export const labels = [
+  "Low",
+  "Moderate",
+  "High",
+  "Severe",
+  "No Travel",
+  "Unknown",
+];
+
 export type Checkpoint = {
   point: [number, number];
   miles: number;

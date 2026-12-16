@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from django.core.cache import cache
+from django.core.cache import caches
 from django.urls import path
 from django.utils.dateparse import parse_datetime
 from rest_framework import serializers
@@ -13,6 +13,14 @@ from backend.providers import ProviderError, search
 from backend.risk import recommend, risk, summarize
 from backend.routing import NoRoadRoute, alternatives
 from backend.weather import forecasts, location, measure
+
+# Keep plan handles out of the provider cache, where a long trip can insert
+# hundreds of weather series in a single request.
+plans = caches["plans"]
+
+
+def forecast_limit():
+    return datetime.now(UTC) + timedelta(hours=384)
 
 
 @api_view(["GET"])
@@ -90,7 +98,14 @@ def plan(request):
     except ProviderError as exc:
         return Response({"error": str(exc)}, status=502)
     end = departure + timedelta(seconds=max(r["seconds"] for r in routes))
-    series = forecasts([c["point"] for r in routes for c in r["checkpoints"]], end)
+    horizon_seconds = (forecast_limit() - departure).total_seconds()
+    points = [
+        c["point"]
+        for r in routes
+        for c in r["checkpoints"]
+        if c["seconds"] < horizon_seconds
+    ]
+    series = forecasts(points, end) if points else {}
     for route in routes:
         for c in route["checkpoints"]:
             eta = departure + timedelta(seconds=c["seconds"])
@@ -117,7 +132,7 @@ def plan(request):
         )
     recommended, reason = recommend(routes)
     plan_id = uuid4().hex
-    cache.set("trip:" + plan_id, (*grid(routes), departure, trip["load"]), 1800)
+    plans.set("trip:" + plan_id, (*grid(routes), departure, trip["load"]), 1800)
     return Response(
         {
             "id": plan_id,
@@ -132,16 +147,21 @@ def plan(request):
 
 @api_view(["GET"])
 def corridor(request, plan_id):
-    saved = cache.get("trip:" + plan_id)
+    saved = plans.get("trip:" + plan_id)
     if not saved:
         return Response({"error": "Plan expired. Find routes again."}, status=410)
     cells, size, start, load = saved
-    series = forecasts(cells, start + timedelta(hours=48))
+    series = (
+        forecasts(cells, start + timedelta(hours=48))
+        if start < forecast_limit()
+        else {}
+    )
+    rows_by_cell = [series.get(location(p), {}) for p in cells]
     frames = []
     values = {"wind": [], "rain": [], "snow": []}
     for hour in range(49):
         eta = start + timedelta(hours=hour)
-        observations = [measure(series.get(location(p), {}), eta) for p in cells]
+        observations = [measure(row, eta) for row in rows_by_cell]
         frames.append([risk(*conditions, load)[0] for conditions in observations])
         for i, rows in enumerate(values.values()):
             rows.append(
