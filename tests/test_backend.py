@@ -313,3 +313,41 @@ class RoadTests(SimpleTestCase):
         self.assertEqual(len(data["routes"]), 1)
         self.assertEqual(len(data["routes"][0]["checkpoints"]), 4)
         self.assertIn("distance-based", data["warnings"][0])
+
+
+class CoverageTests(SimpleTestCase):
+    def test_grid_covers_long_straight_seg_once(self):
+        from backend.geometry import grid
+
+        r = {"geometry": {"coordinates": [[0, 0], [3, 0]]}, "miles": 207}
+        cells, (dx, _) = grid([r, r])
+        self.assertTrue(any(abs(x - 1.5) < dx and y == 0 for x, y in cells))
+        self.assertEqual(cells, grid([r])[0])
+        self.assertLessEqual(len(cells), 96)
+
+    @patch("backend.weather.get_json")
+    def test_bad_times_are_not_usable(self, get_json):
+        from backend.weather import UNITS
+
+        for times in [[1, None], [60, 59], ["not a timestamp"], []]:
+            get_json.return_value = {"hourly_units": UNITS, "hourly": {"time": times}}
+            self.assertFalse(batch([(0, 0)], 72))
+
+    def test_fallback_warning_for_endpoint_only_progress(self):
+        notes = []
+        result = samples(
+            [[0, 0], [1, 0]],
+            [
+                {
+                    "pointIndex": 1,
+                    "distanceInMeters": 80467.2,
+                    "travelTimeInSeconds": 3600,
+                }
+            ],
+            50,
+            3600,
+            25,
+            warnings=notes,
+        )
+        self.assertEqual(result[1]["seconds"], 1800)
+        self.assertTrue(notes)

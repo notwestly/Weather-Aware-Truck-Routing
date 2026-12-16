@@ -83,8 +83,11 @@ for (const [name, width, height] of [
       await expect(page.getByLabel("Time zone")).toHaveValue(
         "America/Los_Angeles",
       );
+      await page.getByRole("button", { name: "Units", exact: true }).click();
+      await page.screenshot({ path: "tmp/units.png" });
       await page.getByRole("button", { name: "km", exact: true }).click();
       await page.getByRole("button", { name: "kg", exact: true }).click();
+      await page.keyboard.press("Escape");
       await expect(page.getByLabel("Load (kg)")).toHaveValue("15875.73295");
       await page.getByLabel("Checkpoints").press("Home");
       await expect(page.getByText("Every 8.0 km")).toBeVisible();

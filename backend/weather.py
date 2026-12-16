@@ -1,3 +1,4 @@
+import itertools
 from bisect import bisect_left
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -15,6 +16,22 @@ POOL = ThreadPoolExecutor(max_workers=3)
 
 def location(point):
     return tuple(round(x, 4) for x in point)
+
+
+def valid_series(row):
+    if not isinstance(row, dict) or not isinstance(row.get("hourly"), dict):
+        return False
+    times = row["hourly"].get("time")
+    units = row.get("hourly_units")
+    return (
+        isinstance(units, dict)
+        and all(units.get(k) == v for k, v in UNITS.items())
+        and isinstance(times, list)
+        and bool(times)
+        and all(type(t) is int for t in times)
+        and all(b - a == 3600 for a, b in itertools.pairwise(times))
+        and all(isinstance(row["hourly"].get(k, []), list) for k in UNITS)
+    )
 
 
 def batch(points, hours):
@@ -38,21 +55,15 @@ def batch(points, hours):
     rows = response if isinstance(response, list) else [response]
     if len(rows) != len(points):
         return {}
-    return {
-        p: row
-        for p, row in zip(points, rows)
-        if all(row.get("hourly_units", {}).get(k) == v for k, v in UNITS.items())
-    }
+    return {p: row for p, row in zip(points, rows) if valid_series(row)}
 
 
 def forecasts(points, end):
     now = datetime.now(UTC)
     hours = min(384, max(72, ceil((end - now).total_seconds() / 3600) + 3))
     keys = {
-        location(
-            p
-        ): f"windRainShowersSnow-mph-in:{now:%Y%m%d%H}:{hours}:{location(p)[0]}:{location(p)[1]}"
-        for p in points
+        (x, y): f"windRainShowersSnow-mph-in:{now:%Y%m%d%H}:{hours}:{x}:{y}"
+        for x, y in map(location, points)
     }
     cached = cache.get_many(keys.values())
     result = {p: cached[k] for p, k in keys.items() if k in cached}

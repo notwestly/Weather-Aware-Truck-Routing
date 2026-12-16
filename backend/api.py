@@ -90,6 +90,14 @@ def plan(request):
                 reason=reason,
             )
         summarize(route)
+    if any(r["exposure"][-1] for r in routes):
+        warnings.append("Missing forecast hours exclude affected routes from ranking.")
+    if max(end, departure + timedelta(hours=48)) >= datetime.now(UTC) + timedelta(
+        hours=383
+    ):
+        warnings.append(
+            "Parts of the trip or 48-hour forecast exceed the forecast window. Unavailable hours appear gray."
+        )
     recommended, reason = recommend(routes)
     plan_id = uuid4().hex
     cache.set("trip:" + plan_id, (*grid(routes), departure, trip["load"]), 1800)

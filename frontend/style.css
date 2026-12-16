@@ -115,35 +115,6 @@ header {
   border-radius: 5px;
   padding: 4px 7px;
 }
-.switches,
-.switches [role="group"] {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.switches {
-  margin-left: auto;
-}
-.switches [role="group"] {
-  padding: 2px;
-  gap: 1px;
-  background: #071e30;
-  border: 1px solid #4a6173;
-  border-radius: 7px;
-}
-.switches button {
-  background: none;
-  color: #cfdeeb;
-  font-size: 12px;
-  min-width: 34px;
-  min-height: 26px;
-  padding: 4px 6px;
-  border-radius: 5px;
-}
-.switches [aria-pressed="true"] {
-  background: #f4f8fa;
-  color: #112b40;
-}
 .badge {
   text-decoration: none;
 }
@@ -790,13 +761,6 @@ small {
     gap: 6px;
     padding-inline: 8px;
   }
-  .switches {
-    gap: 4px;
-  }
-  .switches button {
-    min-width: 27px;
-    padding: 4px;
-  }
 }
 @media (max-width: 355px) {
   .brand svg {
@@ -851,4 +815,71 @@ small {
   .forecast .row {
     gap: 1px;
   }
+}
+
+.unitTrigger,
+.unitMenu span,
+.unitMenu [role="group"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.unitTrigger {
+  margin-left: auto;
+  padding: 6px 8px 6px 10px;
+  border: 1px solid #ffffff35;
+  border-radius: 7px;
+  background: #ffffff0d;
+  color: #f0f7fb;
+  font-size: 12px;
+}
+.unitTrigger:hover,
+.unitTrigger:has(+ :popover-open) {
+  background: #ffffff21;
+}
+.unitTrigger svg:last-child {
+  color: #aec9db;
+}
+.unitMenu {
+  margin: 0;
+  position: fixed;
+  inset: calc(var(--head) + 6px) var(--pad) auto auto;
+  border: 1px solid #d4dfe7;
+  border-radius: 13px;
+  width: min(274px, 92vw);
+  padding: 4px 15px;
+  box-shadow:
+    0 10px 32px #0c24302b,
+    0 2px 6px #0c243011;
+  background: white;
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 620;
+}
+.unitMenu .row {
+  padding: 11px 0;
+}
+.unitMenu .row + .row {
+  border-top: 1px solid #e1e9ee;
+}
+.unitMenu span svg {
+  color: #517083;
+}
+.unitMenu [role="group"] {
+  padding: 3px;
+  background: #edf2f6;
+  border-radius: 9px;
+  gap: 2px;
+}
+.unitMenu button {
+  font-size: 13px;
+  min-height: 32px;
+  min-width: 49px;
+  color: #536878;
+  background: none;
+}
+.unitMenu [aria-pressed="true"] {
+  background: #fff;
+  color: var(--accent);
+  box-shadow: 0 1px 4px #102f422b;
 }

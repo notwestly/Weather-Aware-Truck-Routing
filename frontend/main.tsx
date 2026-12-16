@@ -10,6 +10,9 @@ import {
   Truck,
   MapPin,
   CheckCircle2,
+  SlidersHorizontal,
+  Weight,
+  Ruler,
 } from "lucide-react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -235,39 +238,56 @@ function App() {
         >
           {isDemo ? "Demo · Go live" : "Try demo"}
         </a>
-        <div className="switches">
-          <div role="group" aria-label="Weight units">
-            {["lb", "kg"].map((unit, i) => (
-              <button
-                key={unit}
-                aria-pressed={kg === !!i}
-                onClick={() => {
-                  if (kg === !!i) return;
-                  if (weight !== "")
-                    setWeight(
-                      String(
-                        +(
-                          Number(weight) * (kg ? 1 / 0.45359237 : 0.45359237)
-                        ).toFixed(8),
-                      ),
-                    );
-                  setKg(!!i);
-                }}
-              >
-                {unit}
-              </button>
-            ))}
+        <button className="unitTrigger" popoverTarget="unitSettings">
+          <SlidersHorizontal size={15} />
+          Units
+          <ChevronDown size={13} />
+        </button>
+        <div className="unitMenu" id="unitSettings" popover="auto">
+          <div className="row">
+            <span>
+              <Weight size={16} />
+              Load
+            </span>
+            <div role="group" aria-label="Weight units">
+              {["lb", "kg"].map((unit, i) => (
+                <button
+                  key={unit}
+                  aria-pressed={kg === !!i}
+                  onClick={() => {
+                    if (kg === !!i) return;
+                    if (weight !== "")
+                      setWeight(
+                        String(
+                          +(
+                            Number(weight) * (kg ? 1 / 0.45359237 : 0.45359237)
+                          ).toFixed(8),
+                        ),
+                      );
+                    setKg(!!i);
+                  }}
+                >
+                  {unit}
+                </button>
+              ))}
+            </div>
           </div>
-          <div role="group" aria-label="Distance units">
-            {["mi", "km"].map((unit, i) => (
-              <button
-                key={unit}
-                aria-pressed={km === !!i}
-                onClick={() => setKm(!!i)}
-              >
-                {unit}
-              </button>
-            ))}
+          <div className="row">
+            <span>
+              <Ruler size={16} />
+              Distance
+            </span>
+            <div role="group" aria-label="Distance units">
+              {["mi", "km"].map((unit, i) => (
+                <button
+                  key={unit}
+                  aria-pressed={km === !!i}
+                  onClick={() => setKm(!!i)}
+                >
+                  {unit}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </header>

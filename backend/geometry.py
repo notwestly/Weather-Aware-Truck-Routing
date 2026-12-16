@@ -74,15 +74,22 @@ def grid(routes):
     # Snap the union to a local grid, adding a one-cell shoulder on each side.
     lat = routes[0]["geometry"]["coordinates"][0][1]
     scale = max(0.15, cos(radians(lat)))
-    spacing = max(14, max(r["miles"] for r in routes) / 20)
+    spacing = max(1, max(r["miles"] for r in routes) / 20)
     while True:
         dx, dy = spacing / (69 * scale), spacing / 69
         cells = set()
         for route in routes:
             points = route["geometry"]["coordinates"]
-            for x, y in points:
-                i, j = round(x / dx), round(y / dy)
-                cells.add((i, j))
+            for (x, y), (lon, lat) in itertools.pairwise(points):
+                # Walk the segment at half-cell spacing, including sparse motorway sections.
+                steps = max(1, ceil(2 * max(abs(lon - x) / dx, abs(lat - y) / dy)))
+                for k in range(steps + 1):
+                    cells.add(
+                        (
+                            round((x + (lon - x) * k / steps) / dx),
+                            round((y + (lat - y) * k / steps) / dy),
+                        )
+                    )
         area = {
             (i + a, j + b)
             for i, j in cells
