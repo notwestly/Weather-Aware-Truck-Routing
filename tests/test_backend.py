@@ -351,3 +351,66 @@ class CoverageTests(SimpleTestCase):
         )
         self.assertEqual(result[1]["seconds"], 1800)
         self.assertTrue(notes)
+
+
+class DecisionRegressionTests(SimpleTestCase):
+    def test_all_hazards_and_load_edges(self):
+        # Independent table oracle, including inclusive precipitation ceilings.
+        for wind, base in [
+            (0, 0),
+            (25, 1),
+            (35, 2),
+            (44.999, 2),
+            (45, 3),
+            (54.999, 3),
+            (55, 4),
+        ]:
+            for load in (0, 30000, 30001, 40000, 40001):
+                expected = base
+                if base == 3 and load > 30000:
+                    expected = 4
+                if base == 2 and load > 40000:
+                    expected = 3
+                for rain, r in [
+                    (0, 0),
+                    (0.1, 1),
+                    (0.25, 2),
+                    (0.5, 3),
+                    (1, 3),
+                    (1.01, 4),
+                ]:
+                    for snow, s in [
+                        (0, 0),
+                        (0.5, 1),
+                        (1, 2),
+                        (2, 3),
+                        (3, 3),
+                        (3.01, 4),
+                    ]:
+                        self.assertEqual(
+                            risk(wind, rain, snow, load)[0], max(expected, r, s)
+                        )
+
+    def test_long_trip_and_missing_hour(self):
+        start = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+        series = {
+            "time": [start.timestamp() + 3600 * i for i in range(61)],
+            WIND: [10] * 60 + [60],
+            "rain": [0] * 61,
+            "showers": [0] * 61,
+            "snowfall": [0] * 61,
+        }
+        values = measure({"hourly": series}, start + timedelta(hours=59, minutes=30))
+        self.assertEqual(values, (35, 0, 0))
+        self.assertEqual(risk(*values, 40001)[0], 3)
+        series[WIND][-1] = None
+        self.assertEqual(
+            risk(*measure({"hourly": series}, start + timedelta(hours=60)), 0)[0], -1
+        )
+
+    def test_no_eligible_and_full_precision(self):
+        a = {"eligible": False, "id": "A"}
+        self.assertIsNone(recommend([a, a | {"id": "B"}])[0])
+        a.update(eligible=True, exposure=[0, 0, 1, 0], average=0.301, seconds=1000)
+        b = a | {"id": "B", "seconds": 1200, "average": 0.30099}
+        self.assertEqual(recommend([a, b])[0], "B")
