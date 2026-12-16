@@ -56,7 +56,39 @@ for (const name of ["Chicago", "Sominot – Marawi"]) {
     await page.waitForTimeout(1200);
     const count = calls;
     await page.screenshot({ path: "tmp/live-" + name.slice(0, 2) + ".png" });
-    for (const h of [24, 48, 0]) await slider.fill(String(h));
+    const durations = await slider.evaluate(async (input) => {
+      const set = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!;
+      const times = [];
+      for (const hour of [1, 12, 24, 36, 48, 0]) {
+        const start = performance.now();
+        set.call(input, String(hour));
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        while (
+          document.querySelector<HTMLElement>(".map")?.dataset.hour !==
+          String(hour)
+        ) {
+          if (performance.now() - start > 2000)
+            throw Error("Missing frame " + hour);
+          await new Promise(requestAnimationFrame);
+        }
+        times.push(Math.round(performance.now() - start));
+      }
+      return times;
+    });
+    console.log("Input to canvas update (ms)", durations);
+    for (const field of ["rain", "snow", "wind"]) {
+      await page.getByLabel("Weather layer").selectOption(field);
+      await expect(page.getByRole("status")).toContainText(/Peak|unavailable/);
+    }
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: "tmp/wind-" + name.slice(0, 2) + ".png" });
+    await page.getByLabel("Show weather").click();
+    await expect(slider).toBeHidden();
+    await page.getByLabel("Show weather").click();
+    await expect(slider).toBeVisible();
     await page.waitForTimeout(300);
     expect(calls).toBe(count);
     expect(errors).toEqual([]);

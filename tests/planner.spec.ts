@@ -75,12 +75,16 @@ for (const [name, width, height] of [
       await control.click({ trial: true, timeout: 3000 });
     }
     await page.locator(".fields").evaluate((e) => e.scrollTo(0, 0));
-    await expect(page.getByLabel("Time zone")).toHaveValue("America/Chicago");
+    await expect(page.getByLabel("Time zone")).toHaveValue(
+      "America/Los_Angeles",
+    );
     if (name === "mobile") {
       await page.getByText("Sominot – Marawi").click();
-      await expect(page.getByLabel("Time zone")).toHaveValue("Asia/Manila");
-      await page.getByLabel("Distance units").click();
-      await page.getByLabel("Weight units").click();
+      await expect(page.getByLabel("Time zone")).toHaveValue(
+        "America/Los_Angeles",
+      );
+      await page.getByRole("button", { name: "km", exact: true }).click();
+      await page.getByRole("button", { name: "kg", exact: true }).click();
       await expect(page.getByLabel("Load (kg)")).toHaveValue("15875.73295");
       await page.getByLabel("Checkpoints").press("Home");
       await expect(page.getByText("Every 8.0 km")).toBeVisible();
@@ -154,7 +158,7 @@ test("inspect checkpoints and verify forecast repaint", async ({ page }) => {
   await page.locator(".result").first().click();
   await page.getByLabel("Swap locations").click();
   await expect(page.getByLabel("Destination")).toHaveValue(/Chicago/);
-  await page.getByLabel("Time zone").selectOption("America/Los_Angeles");
+  await page.getByLabel("Time zone").selectOption("UTC");
   await page.getByText("Find routes").click();
-  await expect(page.locator(".summary").first()).toContainText(/P[DS]T/);
+  await expect(page.locator(".summary").first()).toContainText(/UTC/);
 });

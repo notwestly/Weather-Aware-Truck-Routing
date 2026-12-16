@@ -25,6 +25,7 @@ export type Grid = {
   cells: [number, number][];
   size: [number, number];
   frames: number[][];
+  palette?: string[];
   values?: Record<string, (number | null)[][]>;
 };
 export const color = (key: string): ExpressionSpecification => [
@@ -213,11 +214,19 @@ export function fitTrip(map: RoadMap, plan: Plan, tilt: boolean) {
     });
 }
 
-const palette = colors.map((hex) =>
-  [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)),
-);
-
+const layouts = new WeakMap<Grid, ReturnType<typeof createLayout>>();
 function layout(grid: Grid) {
+  let value = layouts.get(grid);
+  if (!value) {
+    value = createLayout(grid);
+    layouts.set(grid, value);
+  }
+  return value;
+}
+const parseColors = (list: string[]) =>
+  list.map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
+
+function createLayout(grid: Grid) {
   const [dx, dy] = grid.size;
   const xs = grid.cells.map((p) => p[0]),
     ys = grid.cells.map((p) => p[1]);
@@ -237,6 +246,7 @@ function layout(grid: Grid) {
 
 // Interpolate between adjacent samples. Unsampled cells fade out, missing data stays gray.
 function raster(grid: Grid, hour: number) {
+  const palette = parseColors(grid.palette ?? colors);
   const { cols, rows, index } = layout(grid);
   const width = (cols - 1) * 7,
     height = (rows - 1) * 7;
@@ -283,6 +293,7 @@ export function paintGrid(map: RoadMap, grid: Grid, hour: number) {
   source.play();
   source.pause();
   map.triggerRepaint();
+  map.getContainer().dataset.hour = String(hour);
 }
 export function drawGrid(map: RoadMap, grid: Grid) {
   const { west: w, south: s, east: e, north: n } = layout(grid);

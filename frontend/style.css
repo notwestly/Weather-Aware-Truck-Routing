@@ -10,8 +10,8 @@
   --navy: #112b40;
   --line: #d9e2e8;
   --accent: #006f65;
-  --pad: 18px;
-  --head: 48px;
+  --pad: 15px;
+  --head: 44px;
 }
 body {
   margin: 0;
@@ -19,7 +19,7 @@ body {
 main {
   height: 100dvh;
   display: grid;
-  grid-template-columns: clamp(278px, 25vw, 326px) minmax(0, 1fr);
+  grid-template-columns: clamp(266px, 23vw, 304px) minmax(0, 1fr);
   grid-template-rows: var(--head) minmax(0, 1fr);
   overflow: hidden;
 }
@@ -115,24 +115,37 @@ header {
   border-radius: 5px;
   padding: 4px 7px;
 }
-.units {
+.switches,
+.switches [role="group"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.switches {
   margin-left: auto;
-  gap: 0;
-  border: 1px solid #ffffff38;
-  border-radius: 6px;
 }
-.units button {
+.switches [role="group"] {
+  padding: 2px;
+  gap: 1px;
+  background: #071e30;
+  border: 1px solid #4a6173;
+  border-radius: 7px;
+}
+.switches button {
+  background: none;
+  color: #cfdeeb;
   font-size: 12px;
-  background: #ffffff0b;
-  min-width: 40px;
-  height: 28px;
-  border-radius: 0;
+  min-width: 34px;
+  min-height: 26px;
+  padding: 4px 6px;
+  border-radius: 5px;
 }
-.units button + button {
-  border-left: 1px solid #ffffff38;
+.switches [aria-pressed="true"] {
+  background: #f4f8fa;
+  color: #112b40;
 }
-.units button:hover {
-  background: #ffffff23;
+.badge {
+  text-decoration: none;
 }
 aside {
   display: flex;
@@ -151,7 +164,7 @@ aside {
 }
 .panelTitle {
   padding: 0 var(--pad);
-  min-height: 49px;
+  min-height: 43px;
   flex: none;
 }
 .toggle {
@@ -185,7 +198,7 @@ form {
   padding: 0 var(--pad) 12px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 11px;
 }
 .fields > * {
   flex: none;
@@ -438,7 +451,7 @@ small {
 .forecast {
   background: white;
   border-top: 1px solid var(--line);
-  padding: 10px 22px 12px;
+  padding: 7px 17px 9px;
   font-size: 13px;
 }
 .mode {
@@ -769,5 +782,73 @@ small {
   }
   .journey {
     font-size: 12px;
+  }
+}
+
+@media (max-width: 410px) {
+  header {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .switches {
+    gap: 4px;
+  }
+  .switches button {
+    min-width: 27px;
+    padding: 4px;
+  }
+}
+@media (max-width: 355px) {
+  .brand svg {
+    display: none;
+  }
+  .brand {
+    font-size: 16px;
+  }
+  .badge {
+    letter-spacing: 0;
+    font-size: 9px;
+    padding: 3px;
+  }
+}
+
+.layerToggle {
+  display: grid;
+  place-items: center;
+  background: #eef2f4;
+  color: #51646f;
+  padding: 5px;
+}
+.layerToggle[aria-pressed="true"] {
+  background: #d8f3ea;
+  color: #006f65;
+}
+.details a {
+  margin-right: 8px;
+  color: #08655f;
+}
+@media (max-width: 700px) {
+  .mode {
+    gap: 1px;
+  }
+  .mode select {
+    max-width: 112px;
+  }
+  .mode svg {
+    display: block;
+  }
+  .forecast .row:first-child strong {
+    font-size: 10px;
+  }
+}
+@media (max-width: 350px) {
+  .mode select {
+    max-width: 97px;
+  }
+  .layerToggle {
+    padding: 3px;
+  }
+  .forecast .row {
+    gap: 1px;
   }
 }

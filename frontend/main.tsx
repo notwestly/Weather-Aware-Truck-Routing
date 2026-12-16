@@ -30,10 +30,18 @@ import {
 import { LocationField } from "./LocationField";
 import { Forecast } from "./Forecast";
 import { colors, labels, drawRoutes, emphasize, fitTrip } from "./layers";
+const zoneLabels: Record<string, string> = {
+  "America/Los_Angeles": "Pacific · Los Angeles",
+  "America/Chicago": "Central · Chicago",
+  "America/New_York": "Eastern · New York",
+  "America/Denver": "Mountain · Denver",
+  UTC: "UTC · Universal time",
+  "Asia/Manila": "Manila · Philippines",
+};
 function App() {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<maplibregl.Map>();
-  const [zone, setZone] = useState("America/Chicago");
+  const [zone, setZone] = useState("America/Los_Angeles");
   const [wall, setWall] = useState(() =>
     localInput(Date.now() + 3600000, zone),
   );
@@ -147,9 +155,7 @@ function App() {
     const i = ph ? 2 : 0;
     setFrom(isDemo ? places[i] : { label: places[i].label, point: null });
     setTo(isDemo ? places[i + 1] : { label: places[i + 1].label, point: null });
-    const tz = ph ? "Asia/Manila" : "America/Chicago";
-    setZone(tz);
-    setWall(localInput(Date.now() + 3600000, tz));
+
     pin.current?.remove();
     map?.easeTo({
       center: ph ? [123.85, 7.96] : [-87.1, 40.85],
@@ -229,31 +235,40 @@ function App() {
         >
           {isDemo ? "Demo · Go live" : "Try demo"}
         </a>
-        <div className="units">
-          <button
-            onClick={() => setKm(!km)}
-            aria-label="Distance units"
-            title="Switch distance units"
-          >
-            {km ? "km" : "mi"}
-          </button>
-          <button
-            aria-label="Weight units"
-            title="Switch load units"
-            onClick={() => {
-              if (weight !== "")
-                setWeight(
-                  String(
-                    +(
-                      Number(weight) * (kg ? 1 / 0.45359237 : 0.45359237)
-                    ).toFixed(8),
-                  ),
-                );
-              setKg(!kg);
-            }}
-          >
-            {kg ? "kg" : "lb"}
-          </button>
+        <div className="switches">
+          <div role="group" aria-label="Weight units">
+            {["lb", "kg"].map((unit, i) => (
+              <button
+                key={unit}
+                aria-pressed={kg === !!i}
+                onClick={() => {
+                  if (kg === !!i) return;
+                  if (weight !== "")
+                    setWeight(
+                      String(
+                        +(
+                          Number(weight) * (kg ? 1 / 0.45359237 : 0.45359237)
+                        ).toFixed(8),
+                      ),
+                    );
+                  setKg(!!i);
+                }}
+              >
+                {unit}
+              </button>
+            ))}
+          </div>
+          <div role="group" aria-label="Distance units">
+            {["mi", "km"].map((unit, i) => (
+              <button
+                key={unit}
+                aria-pressed={km === !!i}
+                onClick={() => setKm(!!i)}
+              >
+                {unit}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
       <aside>
@@ -336,7 +351,8 @@ function App() {
             </div>
 
             <label>
-              Departure
+              Departure ·{" "}
+              {zoneLabels[zone]?.split(" · ")[0] ?? zone.replaceAll("_", " ")}
               <input
                 required
                 name="departure"
@@ -365,9 +381,7 @@ function App() {
               >
                 {zones.map((z) => (
                   <option key={z} value={z}>
-                    {z === "America/Chicago"
-                      ? "Chicago · Central time"
-                      : z.replaceAll("_", " ")}
+                    {zoneLabels[z] ?? z.replaceAll("_", " ")}
                   </option>
                 ))}
               </select>

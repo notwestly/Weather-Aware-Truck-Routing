@@ -28,10 +28,14 @@ Open [the live planner](http://127.0.0.1:5173/). The [labeled demo](http://127.0
 - `npm.cmd run build` checks TypeScript and CSS imports and produces the Vite build.
 - `npm.cmd test` runs Firefox with both servers running, including live provider calls. Use `npm.cmd test -- planner.spec.ts` for demo-only browser checks.
 
+## Drop 6 · Forecast controls
+
+Switch lb/kg and mi/km in the header. Change the time zone under Edit trip. Use the sun button to hide or show the overlay and the menu for risk, wind, rain or snow. Colored surfaces interpolate the sampled grid for display. They do not show flooding. The corridor data loads once, and the server reuses identical route results for two minutes.
+
 ## Drop 5 · Road routing and live weather
 
 - Both TomTom attempts request commercial truck routing and avoid ferries and car trains. The backend rejects returned paths with such sections or incomplete truck-mode coverage. Road bridges and tunnels remain eligible. Provider metadata cannot certify every physical crossing.
-- Choose 5, 10, 25 or 50 miles. The distance switch displays equivalent kilometers. Time entry defaults to Chicago Central time. Changing the zone preserves the instant. Repeated daylight-saving times use the first occurrence. Skipped times are rejected.
+- Choose 5, 10, 25 or 50 miles. The distance switch displays equivalent kilometers. Time entry defaults to US Pacific time. Changing the zone preserves the instant. Repeated daylight-saving times use the first occurrence. Skipped times are rejected.
 
 ## Drop 4 · Frontend preview
 

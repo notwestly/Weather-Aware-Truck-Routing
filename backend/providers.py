@@ -1,5 +1,6 @@
 import os
 import time
+from hashlib import sha256
 from urllib.parse import quote
 
 import httpx
@@ -10,10 +11,13 @@ class ProviderError(Exception):
     """Safe message for the client, never includes request URLs or keys."""
 
 
+HTTP = httpx.Client(timeout=12)
+
+
 def get_json(url, params, service):
     for attempt in range(2):
         try:
-            response = httpx.get(url, params=params, timeout=12)
+            response = HTTP.get(url, params=params)
             if response.status_code < 500:
                 break
         except httpx.HTTPError:
@@ -57,6 +61,15 @@ def search(query):
 
 def truck_routes(start, end, departure, alternatives=0, preference="fastest"):
     coords = ":".join(f"{lat},{lon}" for lon, lat in (start, end))
+    key = (
+        "route:"
+        + sha256(
+            str((coords, departure.isoformat(), alternatives, preference)).encode()
+        ).hexdigest()
+    )
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
     data = tomtom(
         f"routing/1/calculateRoute/{coords}/json",
         travelMode="truck",
@@ -70,4 +83,5 @@ def truck_routes(start, end, departure, alternatives=0, preference="fastest"):
     )
     if not data.get("routes"):
         raise ProviderError("No truck route found. Check the two addresses.")
+    cache.set(key, data["routes"], 120)
     return data["routes"]
