@@ -29,7 +29,7 @@ def valid_series(row):
         and isinstance(times, list)
         and bool(times)
         and all(type(t) is int for t in times)
-        and all(b - a == 3600 for a, b in itertools.pairwise(times))
+        and all(b > a and (b - a) % 3600 == 0 for a, b in itertools.pairwise(times))
         and all(isinstance(row["hourly"].get(k, []), list) for k in UNITS)
     )
 
@@ -92,7 +92,7 @@ def measure(row, eta):
     def value(name, index=j):
         series = hourly.get(name, [])
         v = series[index] if index < len(series) else None
-        return v if isinstance(v, (float, int)) and isfinite(v) and v >= 0 else None
+        return v if type(v) in (float, int) and isfinite(v) and v >= 0 else None
 
     wind = value(WIND)
     if times[j] != ts:

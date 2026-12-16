@@ -49,6 +49,22 @@ def route_info(raw, departure, index):
     }
 
 
+def path_key(points):
+    """Ignore redundant vertices for comparison only, preserving bends and U-turns."""
+    path = []
+    for x, y in points:
+        if path and (x, y) == path[-1]:
+            continue
+        if len(path) >= 2:
+            (a, b), (c, d) = path[-2:]
+            if (c - a) * (y - d) == (d - b) * (x - c) and (c - a) * (x - c) + (
+                d - b
+            ) * (y - d) > 0:
+                path.pop()
+        path.append((x, y))
+    return tuple(path)
+
+
 def alternatives(trip):
     routes, warnings, seen = [], [], set()
     excluded = malformed = False
@@ -71,10 +87,9 @@ def alternatives(trip):
                 malformed = True
                 continue
             points = route["geometry"]["coordinates"]
-            fingerprint = tuple(map(tuple, points))
+            fingerprint = path_key(points)
             if fingerprint in seen:
                 continue
-            seen.add(fingerprint)
             try:
                 route["checkpoints"] = samples(
                     points,
@@ -86,10 +101,14 @@ def alternatives(trip):
                     name=route["id"],
                 )
             except ValueError:
+                malformed = True
                 continue
+            seen.add(fingerprint)
             routes.append(route)
             if len(routes) == 3:
-                return routes, warnings
+                break
+        if len(routes) == 3:
+            break
     if not routes:
         if malformed:
             raise ProviderError(
@@ -102,7 +121,8 @@ def alternatives(trip):
         warnings.append("Excluded routes with a ferry, train or non-truck segment.")
     if malformed:
         warnings.append("Skipped a route with incomplete road data.")
-    warnings.append(
-        f"TomTom returned only {len(routes)} distinct truck route(s) after retry."
-    )
+    if len(routes) < 3:
+        warnings.append(
+            f"TomTom returned only {len(routes)} distinct truck route(s) after retry."
+        )
     return routes, warnings

@@ -107,3 +107,64 @@ for (const name of ["Chicago", "Sominot – Marawi"]) {
     expect(errors).toEqual([]);
   });
 }
+
+test("road geometry stays visible in a zoomed Firefox viewport", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  await page.setViewportSize({ width: 805, height: 370 });
+  const issues: string[] = [];
+  page.on("pageerror", (e) => issues.push(e.message));
+  await page.goto("/");
+  for (const [label, place] of [
+    ["Origin", "Redding, CA"],
+    ["Destination", "San Francisco, CA"],
+  ]) {
+    await page.getByLabel(label).fill(place);
+    await page.locator(".result").first().click();
+  }
+  const pending = page.waitForResponse((r) => r.url().endsWith("/plan"));
+  await page.getByRole("button", { name: "Find routes" }).click();
+  const response = await pending;
+  const plan = (await response.json()) as Plan;
+  expect(response.ok()).toBeTruthy();
+  for (const route of plan.routes) expect(route.checkpoints[1].miles).toBe(5);
+  await expect(page.getByLabel("Forecast hour")).toBeVisible({
+    timeout: 30000,
+  });
+  const fitted = async () => {
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const box = document.querySelector(".map")!.getBoundingClientRect();
+          const pins = Array.from(document.querySelectorAll(".endpoint"), (p) =>
+            p.getBoundingClientRect(),
+          );
+          return (
+            pins.length === 2 &&
+            pins.every(
+              (p) =>
+                p.left >= box.left &&
+                p.right <= box.right &&
+                p.top >= box.top &&
+                p.bottom <= box.bottom,
+            )
+          );
+        }),
+      )
+      .toBe(true);
+  };
+  await fitted();
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: "tmp/redding.png" });
+  await page.getByLabel("Toggle 3D").click();
+  await page.getByLabel("Fit trip").click();
+  await fitted();
+  await page.setViewportSize({ width: 402, height: 874 });
+  await fitted();
+  await page.getByLabel("Toggle 3D").click();
+  await fitted();
+  await page.setViewportSize({ width: 1340, height: 820 });
+  await fitted();
+  expect(issues).toEqual([]);
+});

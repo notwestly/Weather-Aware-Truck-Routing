@@ -1000,3 +1000,91 @@ small {
   color: var(--accent);
   box-shadow: 0 1px 4px #102f422b;
 }
+
+.mapMessage {
+  position: absolute;
+  top: 16px;
+  left: 12px;
+  max-width: min(calc(100% - 105px), 345px);
+  border-radius: 9px;
+  padding: 12px;
+  background: white;
+  box-shadow: 0 2px 10px #1232;
+}
+.mapMessage button {
+  display: block;
+  color: var(--accent);
+  background: #e8f5f2;
+  margin-top: 6px;
+}
+@media (min-width: 701px) and (max-height: 520px) {
+  :root {
+    --head: 34px;
+    --pad: 10px;
+  }
+  main:not(.collapsed) {
+    grid-template-columns: clamp(242px, 29vw, 266px) minmax(0, 1fr);
+  }
+  .brand {
+    font-size: 17px;
+  }
+  .badge {
+    font-size: 9px;
+  }
+  .fields {
+    gap: 7px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  }
+  .fields > * {
+    grid-column: 1/-1;
+  }
+  .fields > label:nth-of-type(2) {
+    grid-column: 1;
+  }
+  .fields > label:nth-of-type(3) {
+    grid-column: 2;
+  }
+  .places {
+    gap: 6px;
+  }
+  .fields label {
+    gap: 3px;
+  }
+  .fields input:not([type="range"]),
+  .fields select {
+    padding: 5px 6px;
+    min-height: 30px;
+    font-size: 12px;
+  }
+  .panelTitle {
+    min-height: 34px;
+  }
+  .toggle {
+    font-size: 15px;
+  }
+  .recent {
+    padding-inline: 3px;
+  }
+  .reason {
+    font-size: 12px;
+  }
+  .reason strong {
+    font-size: 12px;
+  }
+  .forecast {
+    padding: 4px 10px;
+  }
+  .mode select {
+    font-size: 12px;
+  }
+  .slider {
+    margin-block: 0 2px;
+  }
+  .journey {
+    font-size: 11px;
+  }
+  .summary {
+    padding: 6px 5px;
+  }
+}

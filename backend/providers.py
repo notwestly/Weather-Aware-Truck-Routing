@@ -47,14 +47,24 @@ def search(query):
     if found is None:
         data = tomtom(f"search/2/geocode/{quote(query, safe='')}.json", limit=5)
         found = []
-        for item in data.get("results", []):
-            addr, pos = item["address"], item["position"]
-            found.append(
-                {
-                    "label": addr["freeformAddress"] + ", " + addr["countryCode"],
-                    "point": [pos["lon"], pos["lat"]],
-                }
-            )
+        if not isinstance(data, dict) or not isinstance(data.get("results"), list):
+            raise ProviderError("TomTom returned invalid search results.")
+        for item in data["results"]:
+            try:
+                addr, pos = item["address"], item["position"]
+                x, y = pos["lon"], pos["lat"]
+                label, country = addr["freeformAddress"], addr["countryCode"]
+                if not (
+                    isinstance(label, str)
+                    and label
+                    and isinstance(country, str)
+                    and -180 <= x <= 180
+                    and -90 <= y <= 90
+                ):
+                    raise ValueError
+            except (KeyError, TypeError, ValueError):
+                raise ProviderError("TomTom returned an invalid location.") from None
+            found.append({"label": f"{label}, {country}", "point": [x, y]})
         cache.set(key, found, 1800)
     return found
 
@@ -81,7 +91,9 @@ def truck_routes(start, end, departure, alternatives=0, preference="fastest"):
         departAt=departure.isoformat().replace("+00:00", "Z"),
         extendedRouteRepresentation=["distance", "travelTime"],
     )
-    if not data.get("routes"):
+    if not isinstance(data, dict) or not isinstance(data.get("routes"), list):
+        raise ProviderError("TomTom returned invalid routing data.")
+    if not data["routes"]:
         raise ProviderError("No truck route found. Check the two addresses.")
     cache.set(key, data["routes"], 120)
     return data["routes"]

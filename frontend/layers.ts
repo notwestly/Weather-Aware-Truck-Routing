@@ -180,20 +180,47 @@ export function emphasize(map: RoadMap, plan: Plan, selected: string) {
     const active = r.id === selected;
     map.setPaintProperty(r.id, "line-color", active ? "#134dcd" : "#7b678e");
     map.setPaintProperty(r.id, "line-width", active ? 5 : 3);
-    map.setPaintProperty("dots" + r.id, "circle-radius", active ? 5.5 : 3.5);
+    // Keep five-mile stops individually inspectable on short, zoomed screens.
+    const dense = (r.checkpoints[1]?.miles ?? 25) < 12;
+    const close = active ? 5.5 : 3.5;
+    const far = dense ? (active ? 2.2 : 1.6) : active ? 4 : 2.8;
+    const layer = "dots" + r.id;
+    map.setPaintProperty(layer, "circle-radius", [
+      "interpolate",
+      ["linear"],
+      ["zoom"],
+      5,
+      far,
+      9,
+      close,
+    ]);
+    map.setPaintProperty(layer, "circle-stroke-width", [
+      "interpolate",
+      ["linear"],
+      ["zoom"],
+      5,
+      dense ? 0.8 : 1.4,
+      9,
+      2,
+    ]);
   }
   map.moveLayer(selected);
   for (const r of plan.routes) map.moveLayer("dots" + r.id);
   map.moveLayer("dots" + selected);
 }
 
+const planBounds = new WeakMap<Plan, maplibregl.LngLatBounds>();
 export function fitTrip(map: RoadMap, plan: Plan, tilt: boolean) {
-  const bounds = new maplibregl.LngLatBounds();
-  for (const r of plan.routes)
-    for (const p of r.geometry.coordinates)
-      bounds.extend(p as [number, number]);
+  let bounds = planBounds.get(plan);
+  if (!bounds) {
+    bounds = new maplibregl.LngLatBounds();
+    for (const r of plan.routes)
+      for (const p of r.geometry.coordinates)
+        bounds.extend(p as [number, number]);
+    planBounds.set(plan, bounds);
+  }
   const { clientWidth: w, clientHeight: h } = map.getContainer();
-  if (!w || !h || bounds.isEmpty()) return;
+  if (w < 40 || h < 40 || bounds.isEmpty()) return;
   const margin = Math.min(52, Math.round(h * 0.2), Math.round(w * 0.15));
   map.stop();
   map.jumpTo({ pitch: 0, bearing: 0 });

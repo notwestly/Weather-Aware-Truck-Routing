@@ -31,6 +31,7 @@ import {
   type Plan,
 } from "./trip";
 import { CheckpointSlider, RecentTrips, useTripHistory } from "./TripControls";
+import { useRoadMap } from "./useRoadMap";
 import { LocationField } from "./LocationField";
 import { Forecast } from "./Forecast";
 import { colors, labels, drawRoutes, emphasize, fitTrip } from "./layers";
@@ -44,7 +45,6 @@ const zoneLabels: Record<string, string> = {
 };
 function App() {
   const container = useRef<HTMLDivElement>(null);
-  const [map, setMap] = useState<maplibregl.Map>();
   const [zone, setZone] = useState("America/Los_Angeles");
   const [wall, setWall] = useState(() =>
     localInput(Date.now() + 3600000, zone),
@@ -82,52 +82,7 @@ function App() {
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
   const pin = useRef<maplibregl.Marker | null>(null);
-  useEffect(() => {
-    const m = new maplibregl.Map({
-      container: container.current!,
-      style: "https://tiles.openfreemap.org/styles/positron",
-      center: [-86.65, 40.86],
-      zoom: 6.55,
-    });
-    m.addControl(new maplibregl.NavigationControl(), "top-right");
-    m.once("load", () => {
-      const layers = m.getStyle().layers;
-      for (const layer of layers) {
-        if (layer.type === "fill" && layer["source-layer"] === "water")
-          m.setPaintProperty(layer.id, "fill-color", "#abd7ed");
-      }
-      const buildings = layers.find(
-        (l) => l.type === "fill" && l["source-layer"] === "building",
-      );
-      if (buildings && "source" in buildings)
-        m.addLayer(
-          {
-            id: "building-height",
-            type: "fill-extrusion",
-            source: buildings.source,
-            "source-layer": "building",
-            minzoom: 14,
-            paint: {
-              "fill-extrusion-color": "#b8cad3",
-              "fill-extrusion-height": [
-                "coalesce",
-                ["get", "render_height"],
-                6,
-              ],
-              "fill-extrusion-opacity": 0.76,
-            },
-          },
-          layers.find((l) => l.type === "symbol")?.id,
-        );
-      setMap(m);
-    });
-    const observer = new ResizeObserver(() => m.resize());
-    observer.observe(container.current!);
-    return () => {
-      observer.disconnect();
-      m.remove();
-    };
-  }, []);
+  const { map, mapError, retryMap } = useRoadMap(container, plan, tilt);
   function focus(p: Place) {
     if (!map || !p.point) return;
     pin.current?.remove();
@@ -145,17 +100,6 @@ function App() {
   useEffect(() => {
     if (map && plan) emphasize(map, plan, selected);
   }, [map, plan, selected, km]);
-  useEffect(() => {
-    if (!map) return;
-    function fit() {
-      if (map && plan) fitTrip(map, plan, tilt);
-      else map?.easeTo({ pitch: tilt ? 52 : 0, duration: 300 });
-    }
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(map.getContainer());
-    return () => observer.disconnect();
-  }, [map, plan, tilt]);
   function recall([a, b]: [Place, Place]) {
     reset();
     setFrom(a);
@@ -542,6 +486,12 @@ function App() {
       <section className="workspace">
         <div className="mapPane">
           <div ref={container} className="map" />
+          {mapError && (
+            <div className="mapMessage" role="alert">
+              {mapError}
+              {!map && <button onClick={retryMap}>Retry map</button>}
+            </div>
+          )}
           <div className="tools">
             <button
               disabled={!map}
@@ -557,13 +507,15 @@ function App() {
               aria-label="Fit trip"
               onClick={() => {
                 if (map && plan) fitTrip(map, plan, tilt);
+                else if (from.point && to.point)
+                  map?.fitBounds([from.point, to.point], {
+                    padding: 35,
+                    maxZoom: 12,
+                  });
                 else
                   map?.easeTo({
-                    center:
-                      from.point && from.point[0] > 0
-                        ? [123.85, 7.96]
-                        : [-87.1, 40.85],
-                    zoom: from.point && from.point[0] > 0 ? 8.7 : 6.55,
+                    center: from.point ?? to.point ?? [-86.65, 40.86],
+                    zoom: from.point || to.point ? 11 : 6.55,
                   });
               }}
             >

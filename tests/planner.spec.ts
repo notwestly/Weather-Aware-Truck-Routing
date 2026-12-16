@@ -275,3 +275,19 @@ test("recent trips keep successful endpoints only and can be cleared", async ({
   await recent.click();
   await expect(choices).toHaveCount(0);
 });
+
+test("unreachable map style offers retry without losing the trip", async ({
+  page,
+}) => {
+  const style = "**/styles/positron";
+  await page.route(style, (route) => route.abort());
+  await page.goto("/?demo=1");
+  await expect(page.getByRole("button", { name: "Retry map" })).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(page.locator(".summary")).toHaveCount(3);
+  await page.unroute(style);
+  await page.getByRole("button", { name: "Retry map" }).click();
+  await expect(page.getByLabel("Toggle 3D")).toBeEnabled({ timeout: 25000 });
+  await expect(page.locator(".endpoint")).toHaveCount(2);
+});

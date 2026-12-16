@@ -56,13 +56,16 @@ class Trip(serializers.Serializer):
             raise serializers.ValidationError("Choose two different locations.")
         try:
             date = parse_datetime(attrs["departure"])
-        except ValueError:
-            date = None
-        if not date or not date.tzinfo:
-            raise serializers.ValidationError(
-                "Include your time zone in the departure."
-            )
-        attrs["departure"] = date.astimezone(UTC)
+            if not date or not date.tzinfo:
+                raise serializers.ValidationError(
+                    "Include your time zone in the departure."
+                )
+            attrs["departure"] = date.astimezone(UTC)
+            # Reserve enough headroom for the longest accepted route.
+            if attrs["departure"].year >= 9999:
+                raise OverflowError
+        except (ValueError, OverflowError):
+            raise serializers.ValidationError("Enter a valid departure date.") from None
         if attrs["departure"] <= datetime.now(UTC):
             raise serializers.ValidationError("Choose a future departure.")
         return attrs
@@ -72,7 +75,12 @@ class Trip(serializers.Serializer):
 def plan(request):
     form = Trip(data=request.data)
     if not form.is_valid():
-        return Response({"error": str(next(iter(form.errors.values()))[0])}, status=400)
+        detail = form.errors
+        while isinstance(detail, (dict, list)):
+            detail = (
+                next(iter(detail.values())) if isinstance(detail, dict) else detail[0]
+            )
+        return Response({"error": str(detail)}, status=400)
     trip = form.validated_data
     departure = trip["departure"]
     try:

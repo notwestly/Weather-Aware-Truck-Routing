@@ -441,3 +441,85 @@ class DecisionRegressionTests(SimpleTestCase):
         a.update(eligible=True, exposure=[0, 0, 1, 0], average=0.301, seconds=1000)
         b = a | {"id": "B", "seconds": 1200, "average": 0.30099}
         self.assertEqual(recommend([a, b])[0], "B")
+
+
+class InputRegressionTests(SimpleTestCase):
+    post = ApiTests.post
+
+    def test_bad_nested_value_returns_useful_client_error(self):
+        for params in (
+            {"origin": ["bad", 41]},
+            {"destination": [-86, "bad"]},
+            {"departure": "0001-01-01T01:00+12:00"},
+            {"departure": "9999-12-31T21:00-02:00"},
+        ):
+            with self.subTest(params=params):
+                response = self.post(**params)
+                self.assertEqual(response.status_code, 400)
+                self.assertIsInstance(response.json()["error"], str)
+
+    @patch("backend.providers.tomtom")
+    def test_invalid_provider_shapes_do_not_leak(self, api):
+        for i, response in enumerate(
+            (None, [], {"results": [None]}, {"results": [{"address": {}}]})
+        ):
+            api.return_value = response
+            result = self.client.get("/api/search", {"q": f"sample-{i}"})
+            self.assertEqual(result.status_code, 502)
+            self.assertIn("TomTom", result.json()["error"])
+        for response in (None, [], {"routes": "bad"}):
+            api.return_value = response
+            self.assertEqual(self.post().status_code, 502)
+
+    @patch("backend.weather.get_json")
+    def test_sparse_forecast_preserves_known_hazards(self, get_json):
+        from backend.weather import UNITS
+
+        p = (1, 2)
+        get_json.return_value = {
+            "hourly_units": UNITS,
+            "hourly": {
+                "time": [0, 3600, 10800],
+                WIND: [56, 10, 60],
+                "rain": [0, 0, 0.2],
+                "showers": [0, 0, 0.1],
+                "snowfall": [0, 0, 0],
+            },
+        }
+        row = batch([p], 72)[p]
+
+        def at(ts):
+            return measure(row, datetime.fromtimestamp(ts, UTC))
+
+        self.assertEqual(risk(*at(0), 30000)[0], 4)
+        self.assertEqual(at(7200), (None, None, None))
+        self.assertEqual(at(9000), (None, 0.3, 0))
+        self.assertEqual(risk(*at(10800), 10000)[0], 4)
+
+    @patch("backend.routing.truck_routes")
+    def test_repeated_geometry_and_exclusions(self, provider):
+        def route(points):
+            return {
+                "legs": [
+                    {"points": [{"longitude": x, "latitude": y} for x, y in points]}
+                ],
+                "sections": [ROAD | {"endPointIndex": len(points) - 1}],
+                "summary": {"lengthInMeters": 100000, "travelTimeInSeconds": 3000},
+            }
+
+        straight = route([(0, 0), (1, 0)])
+        redundant = route([(0, 0), (0.5, 0), (0.5, 0), (1, 0)])
+        different = route([(0, 0), (0.5, 0.3), (1, 0)])
+        third = route([(0, 0), (0.5, -0.1), (1, 0)])
+        ferry = straight | {"sections": [ROAD, {"sectionType": "FERRY"}]}
+        provider.side_effect = [
+            [ferry, straight, redundant],
+            [straight, different, third],
+        ]
+        result, warnings = alternatives(
+            TRIP | {"departure": datetime.now(UTC), "interval": 25}
+        )
+        self.assertEqual(len(result), 3)
+        self.assertEqual(result[1]["geometry"]["coordinates"][1], [0.5, 0.3])
+        self.assertTrue(any("ferry" in w for w in warnings))
+        self.assertFalse(any("only" in w for w in warnings))
