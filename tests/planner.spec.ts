@@ -84,6 +84,7 @@ for (const [name, width, height] of [
         "America/Los_Angeles",
       );
       await page.getByRole("button", { name: "Units", exact: true }).click();
+      await page.waitForTimeout(1700);
       await page.screenshot({ path: "tmp/units.png" });
       await page.getByRole("button", { name: "km", exact: true }).click();
       await page.getByRole("button", { name: "kg", exact: true }).click();
@@ -164,4 +165,26 @@ test("inspect checkpoints and verify forecast repaint", async ({ page }) => {
   await page.getByLabel("Time zone").selectOption("UTC");
   await page.getByText("Find routes").click();
   await expect(page.locator(".summary").first()).toContainText(/UTC/);
+});
+
+test("time zone round trip, DST gap, and switching units twice", async ({
+  page,
+}) => {
+  await page.goto("/?demo=1");
+  await page.getByText("Edit trip").click();
+  const zone = page.getByLabel("Time zone");
+  const when = page.locator('[name="departure"]');
+  await when.fill("2027-07-06T08:00");
+  await zone.selectOption("UTC");
+  await expect(when).toHaveValue("2027-07-06T15:00");
+  await zone.selectOption("America/Los_Angeles");
+  await expect(when).toHaveValue("2027-07-06T08:00");
+  await page.getByRole("button", { name: "Units", exact: true }).click();
+  for (const name of ["kg", "km", "lb", "mi"])
+    await page.getByRole("button", { name, exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Load (lb)")).toHaveValue("35000");
+  await when.fill("2027-03-14T02:30");
+  await page.getByText("Find routes").click();
+  await expect(page.getByRole("alert")).toContainText("daylight saving");
 });

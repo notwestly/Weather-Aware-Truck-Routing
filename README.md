@@ -28,9 +28,23 @@ Open [the live planner](http://127.0.0.1:5173/). The [labeled demo](http://127.0
 - `npm.cmd run build` checks TypeScript and CSS imports and produces the Vite build.
 - `npm.cmd test` runs Firefox with both servers running, including live provider calls. Use `npm.cmd test -- planner.spec.ts` for demo-only browser checks.
 
+## Drop 9 · End-to-end review
+
+Firefox tests exercise the React form, asynchronous search and planning requests, Django, route selection, weather data, layer visibility and forecast playback. The live cases use Chicago–Indianapolis at 25 miles and Sominot–Marawi at 5 miles. Routes and weather vary with departure. The demo suite blocks the API and checks several viewport sizes, unit conversion, daylight saving and changes to the rendered map.
+
+## Drop 8 · Decision checks
+
+A separate test matrix covers 1,260 combinations of wind, cargo load, rain and snow. Additional cases cover travel beyond 48 hours, partial forecasts, unavailable recommendations and precision-sensitive ties.
+
+## Drop 7 · QA fixes
+
+- Fixed gaps in the corridor grid along long straight segments. Reject malformed hourly series and flag forecast windows beyond available data.
+- The Units menu separates load and distance. The trip keeps its selected time zone when switching samples.
+- The earlier Firefox test assumed demo data on the live planner. Demo checks now open the explicit demo URL.
+
 ## Drop 6 · Forecast controls
 
-Switch lb/kg and mi/km in the header. Change the time zone under Edit trip. Use the sun button to hide or show the overlay and the menu for risk, wind, rain or snow. Colored surfaces interpolate the sampled grid for display. They do not show flooding. The corridor data loads once, and the server reuses identical route results for two minutes.
+Open **Units** in the header to switch between lb/kg and mi/km. Change the time zone under Edit trip. Use the sun button to hide or show the overlay and the menu for risk, wind, rain or snow. Colored surfaces interpolate the sampled grid for display. They do not show flooding. The corridor data loads once, and the server reuses identical route results for two minutes.
 
 ## Drop 5 · Road routing and live weather
 
