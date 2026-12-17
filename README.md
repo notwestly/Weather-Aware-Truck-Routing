@@ -1,6 +1,8 @@
 # RouteCast
 
-A one-page React and Django planner for comparing truck routes against the forecast at each stop. The [editable driver and engineering guide](docs/RouteCast-Guide.docx) includes a live trip, a worked recommendation, risk tables, setup and verification results.
+Compare up to three truck routes on one page. RouteCast uses React and Django to check wind, rain and snow at the **time the truck is expected to reach each checkpoint**.
+
+**Quick tour** · Start the frontend below, then open the [simulated example](http://127.0.0.1:5173/?demo=1). The first card is the recommendation. Choose another card to inspect it, tap a dot for the local forecast, then use **Start trip** to step through that route. **End trip** returns to the comparison. See the [editable guide](docs/RouteCast-Guide.docx) for the original worked example.
 
 ## Run locally on Windows
 
@@ -27,7 +29,9 @@ Open the [planner](http://127.0.0.1:5173/) and choose a future departure. The [d
 
 ## Compare trips
 
-- Select a match for each address. **Recent trips** stores up to five successful pairs of stops in the browser, separately for live and demo use. Recalling a pair refreshes departure. **Clear all** removes the stored pairs for that mode.
+- Type a location and select a match, or select **Choose on map** next to either field. In live mode, click a point and drag the pin to adjust it. The route provider can snap each point to a nearby road. In the demo, pick a labeled sample pin. Use **Cancel** or Escape to leave pin selection.
+- Press **Find routes** to compare the options. The letters identify fixed paths. The cards run from best to worst eligible score, then show any blocked or incomplete options. Only eligible trips have an active **Start trip** button.
+- **Recent trips** saves up to five pairs of stops on this browser only after you start a trip. Demo and live lists are separate. Recalling a trip refreshes departure. **Clear all** removes the stored pairs for that mode.
 - Departure defaults to US Pacific time. Changing time zone preserves the instant. Skipped daylight-saving times are rejected and repeated times use the first occurrence. The trip uses UTC internally. Cards show the chosen trip zone. Checkpoints show local time and the trip clock when they differ.
 - The initial cargo weight is 10,000 lb. **Units** changes weight and distance independently. A zero slider setting selects Auto, which submits 5 mi or 10 km. Choose any whole step from 5–50 mi or 10–80 km. The two scales remember their own choices during the session.
 - To repeat a live test, try Chicago, IL to Indianapolis, IN with 35,000 lb and 25 mi spacing. Select a route or a checkpoint. The recommendation stays on the winning route while the blue selection follows the driver.
@@ -38,7 +42,7 @@ Open the [planner](http://127.0.0.1:5173/) and choose a future departure. The [d
 | Request | Behavior |
 | --- | --- |
 | `GET /api/search?q=…` | Find cities or addresses. Points use longitude, then latitude. |
-| `POST /api/plan` | Accept `origin`, `destination`, offset-aware `departure`, `load` in whole pounds, integer `interval` and `interval_unit` (mi or km). Omitted interval and unit default to 25 mi for older clients. Return a plan ID, routes, reasons, recommendation and warnings. |
+| `POST /api/plan` | Accept `origin`, `destination`, offset-aware `departure`, `load` in whole pounds, integer `interval` and `interval_unit` (mi or km). Omitted interval and unit default to 25 mi for older clients. Return a plan ID, ranked routes, recommendation, runner-up, reason and warnings. |
 | `GET /api/plans/{id}/corridor` | Return a deduplicated corridor grid and 49 frames of risk, wind, liquid precipitation and snow. Expired plan IDs return HTTP 410. Plan again to refresh. |
 
 [TomTom Routing v1](https://docs.tomtom.com/routing-api/documentation/tomtom-maps/v1/calculate-route) supplies commercial truck geometry, distance and time. The server requests two alternatives and retries once with shortest routing if needed. It excludes duplicate paths, ferries, car trains and discontinuous truck sections. Fewer than three usable paths may remain. Road bridges and tunnels are allowed. This checks provider metadata and cannot certify each crossing, restriction or clearance. Cargo alone does not describe gross vehicle weight.
@@ -59,9 +63,15 @@ At 35 to under 45 mph, loads over 40,000 lb raise wind risk to Severe. At 45 to 
 
 Rank eligible routes by Severe miles, High miles, distance-weighted average risk (Low 0 through Severe 3), then travel seconds. Exact ties preserve provider order. If none qualify, the app gives no recommendation.
 
+### Why a longer trip can win
+
+**Exposure** means estimated miles in a weather risk class. For example, a 62 mi trip sampled at 0, 25, 50 and 62 mi assigns those four stops 12.5, 25, 18.5 and 6 mi. Each stop represents half the road on each side. The last 12 mi contribute 6 mi to each endpoint. If the four levels are Low, High, Moderate and Low, the average is (0 × 12.5 + 2 × 25 + 1 × 18.5 + 0 × 6) / 62 = **1.105 out of 3**. This index describes route conditions. It cannot predict crashes or road strength.
+
+In the simulated Chicago example with 5 mi spacing and 10,000 lb, **Route B** avoids the High wind risk on C. A takes less time but includes Severe weather. B beats A on the first comparison and C on the second. In calm conditions a different route can win on time. Display rounding happens after ranking.
+
 ## Verification
 
-Run the browser tests with both servers running. Live cases contact TomTom and Open-Meteo. To avoid live trip requests, specify `planner.spec.ts recovery.spec.ts playback.spec.ts` after `--`. Both suites still load map tiles.
+Run the browser tests with both servers running. Live cases contact TomTom and Open-Meteo. To avoid live trip requests, specify `planner.spec.ts recovery.spec.ts playback.spec.ts map.spec.ts` after `--`. Both suites still load map tiles.
 
 ```powershell
 .\.venv\Scripts\python manage.py test
@@ -70,7 +80,17 @@ npm.cmd test
 npm.cmd run test:chrome
 ```
 
-Chrome must be installed for the last command. Local checks on December 17, 2026 passed 32 offline backend tests and the same 19 browser scenarios in Firefox and Chrome. The full timeline test exercises 49 frames on each of four layers. Its slowest layer measured 15 ms in Firefox and 9 ms in Chrome at the 95th percentile from input to canvas update. Timing depends on hardware and excludes the final screen refresh.
+Chrome must be installed for the last command. The tests cover exact cutoffs, load overrides, short final intervals, local time, missing data, blocked alternatives, map pins, trip history, small displays, provider errors and forecast playback. The timeline test measures input to canvas update. This excludes the final screen refresh.
+
+**Live checks on December 17, 2026** used departure 03:09 UTC. Each trip returned three distinct paths. The checks reconstructed the weights, hazard levels, eligible order and arrival times from each response. Results change with traffic, weather and departure.
+
+| Trip | Spacing | Load | Winner | Distance | Time | Stops incl. endpoints |
+| --- | ---: | ---: | --- | ---: | ---: | ---: |
+| Dallas to Austin | 10 mi | 30,000 lb | A | 195.9 mi | 2 h 47 min | 21 |
+| Chicago to Indianapolis | 25 mi | 35,000 lb | A | 183.4 mi | 2 h 53 min | 9 |
+| Seattle to Portland | 50 mi | 40,001 lb | A | 181.0 mi | 3 h 9 min | 5 |
+
+Chicago's mile 25 ETA was 03:40:25 UTC. Interpolated wind was 6.38 mph, with no rain or snow, so the checkpoint was Low. The corridor returned 49 hourly frames for 83 unique cells. Provider tests also covered Redding to San Francisco and Sominot to Marawi. The synthetic demo is separate from these observations.
 
 ## Operation and limitations
 
@@ -91,3 +111,6 @@ Chrome must be installed for the last command. Local checks on December 17, 2026
 | 13 | Separate map loading, compressed API responses, reusable overlays and two-browser checks. |
 | 14 | Partial precipitation, long journeys, stale responses and blocked-route tests. |
 | 15 | Reproducible setup and editable Word guide. |
+| 16 | Map pins, sorted comparisons, reasons and history for started trips. |
+| 17 | Wind interpolation, equal distances, pin interaction and small-screen regressions. |
+| 18 | Live scoring checks at 10, 25 and 50 miles and a worked explanation. |
