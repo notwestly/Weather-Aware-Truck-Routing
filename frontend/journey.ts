@@ -24,7 +24,11 @@ export function journey(route: Line) {
         to.next_vertex,
       ) as Point[]),
       to.point,
-    ];
+    ].filter(
+      ([x, y], index, path) =>
+        !index || x !== path[index - 1][0] || y !== path[index - 1][1],
+    );
+    if (points.length === 1) points.push(to.point);
     const lengths = [0];
     const bearings: number[] = [];
     for (let j = 1; j < points.length; j++) {

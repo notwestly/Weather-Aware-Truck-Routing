@@ -123,8 +123,8 @@ export function TripPlayer({ route, km, collapsed, view, onHour, end }: Props) {
           {labels.at(check.risk)} · {check.reason}
         </b>
         <span>
-          Wind {check.wind?.toFixed(1)} mph · Rain {check.rain?.toFixed(2)} ·
-          Snow {check.snow?.toFixed(2)} in/h
+          Wind {check.wind?.toFixed(1)} mph · Rain {check.rain?.toFixed(2)} in/h
+          · Snow {check.snow?.toFixed(2)} in/h
         </span>
       </div>
       <small>

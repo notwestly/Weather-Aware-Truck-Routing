@@ -21,6 +21,7 @@ test("follow a bend between timed stops and pause at each checkpoint", () => {
         [0, 0],
         [0, 1],
         [1, 1],
+        [1, 1],
       ],
     },
     checkpoints: [
@@ -28,7 +29,7 @@ test("follow a bend between timed stops and pause at each checkpoint", () => {
       {
         ...route.checkpoints[1],
         point: point(1, 1),
-        next_vertex: 3,
+        next_vertex: 4,
         eta: "2026-12-17T12:02:00Z",
       },
     ],
@@ -36,6 +37,7 @@ test("follow a bend between timed stops and pause at each checkpoint", () => {
   const halfway = bend.position(bend.advance(origin, 1, 1));
   expect(halfway.point[0]).toBeCloseTo(0, 3);
   expect(halfway.point[1]).toBeCloseTo(1, 3);
+  expect(bend.position(bend.next(origin)).bearing).toBeCloseTo(90);
   for (const route of sample.routes) {
     const drive = journey(route);
     let progress = origin;
