@@ -1,6 +1,43 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import type { Plan } from "../frontend/trip";
 import type { Grid } from "../frontend/layers";
+
+async function verifyRanking(page: Page, plan: Plan) {
+  const eligible = plan.routes
+    .filter((r) => r.eligible)
+    .map((r) => {
+      // Rebuild exposure from the distances at adjacent stops.
+      const miles = [0, 0, 0, 0];
+      r.checkpoints.forEach((p, i, stops) => {
+        const span =
+          ((stops[i + 1]?.miles ?? p.miles) -
+            (stops[i - 1]?.miles ?? p.miles)) /
+          2;
+        expect(p.risk).toBeGreaterThanOrEqual(0);
+        expect(p.risk).toBeLessThan(4);
+        miles[p.risk] += span;
+      });
+      const avg = (miles[1] + 2 * miles[2] + 3 * miles[3]) / r.miles;
+      expect(avg).toBeCloseTo(r.average!, 9);
+      expect(miles[3]).toBeCloseTo(r.exposure[3], 9);
+      expect(miles[2]).toBeCloseTo(r.exposure[2], 9);
+      return r;
+    });
+  eligible.sort(
+    (a, b) =>
+      a.exposure[3] - b.exposure[3] ||
+      a.exposure[2] - b.exposure[2] ||
+      a.average! - b.average! ||
+      a.seconds - b.seconds ||
+      a.id.localeCompare(b.id),
+  );
+  expect(plan.recommended).toBe(eligible[0]?.id ?? null);
+  expect(plan.runner_up).toBe(eligible[1]?.id ?? null);
+  const ordered = [...eligible, ...plan.routes.filter((r) => !r.eligible)];
+  await expect(page.locator(".summary strong")).toHaveText(
+    ordered.map((r) => "Route " + r.id),
+  );
+}
 
 for (const name of ["Chicago", "Sominot – Marawi"]) {
   test("live truck route " + name, async ({ page }) => {
@@ -34,6 +71,7 @@ for (const name of ["Chicago", "Sominot – Marawi"]) {
     const response = await planRequest;
     const plan = (await response.json()) as Plan;
     expect(response.ok(), JSON.stringify(plan).slice(0, 100)).toBeTruthy();
+    await verifyRanking(page, plan);
     const corridor = await corridorRequest;
     const grid = (await corridor.json()) as Grid;
     expect(grid.frames).toHaveLength(49);
@@ -134,6 +172,7 @@ test("road geometry stays visible in a zoomed laptop viewport", async ({
   const response = await pending;
   const plan = (await response.json()) as Plan;
   expect(response.ok()).toBeTruthy();
+  await verifyRanking(page, plan);
   for (const route of plan.routes) expect(route.checkpoints[1].miles).toBe(5);
   await expect(page.getByLabel("Forecast hour")).toBeVisible({
     timeout: 30000,

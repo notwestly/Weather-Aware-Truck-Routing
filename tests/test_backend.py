@@ -195,8 +195,38 @@ class RiskTests(SimpleTestCase):
             self.assertEqual(recommend([base, route("B", *args)])[0], "B")
         self.assertEqual(recommend([base, base | {"id": "B"}])[0], "A")
 
+    def test_equal_metric_segments_reach_the_time_tiebreak(self):
+        routes = []
+        for name, severe, seconds in [("A", 3, 6000), ("B", 4, 7000)]:
+            miles = 100000 / 1609.344
+            points = samples([[0, 0], [1, 0]], [], miles, seconds, 10 / 1.609344)
+            for index, point in enumerate(points):
+                point["risk"] = 3 if index == severe else 0
+            route = {
+                "id": name,
+                "checkpoints": points,
+                "miles": miles,
+                "seconds": seconds,
+            }
+            summarize(route)
+            routes.append(route)
+        self.assertEqual(routes[0]["exposure"], routes[1]["exposure"])
+        self.assertEqual(routes[0]["average"], 0.3)
+        self.assertEqual(recommend(routes).winner, "A")
+
 
 class TimingTests(SimpleTestCase):
+    def test_interpolated_wind_preserves_exact_thresholds(self):
+        start = datetime(2026, 12, 1, tzinfo=UTC)
+        hour = int(start.timestamp())
+        exact = start + timedelta(seconds=1650)
+        for low, high, threshold, level in [(47.3, 64.1, 55, 4), (18.4, 32.8, 25, 1)]:
+            row = {"hourly": {"time": [hour, hour + 3600], WIND: [low, high]}}
+            self.assertEqual(measure(row, exact).wind, threshold)
+            for micros, expected in [(-1, level - 1), (0, level), (1, level)]:
+                wind = measure(row, exact + timedelta(microseconds=micros)).wind
+                self.assertEqual(risk(wind, 0, 0, 30000)[0], expected)
+
     def test_partial_and_progress(self):
         pts = [[0, 0], [1, 0], [1, 1]]
         progress = [

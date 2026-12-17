@@ -108,7 +108,12 @@ def measure(row, eta) -> Reading:
         if left is None or wind is None:
             wind = None
         else:
-            wind = left + (wind - left) * ((ts - times[j - 1]) / 3600)
+            # Weight decimal forecasts before dividing so an exact 55 stays 55.
+            elapsed = Decimal(str(ts)) - Decimal(str(times[j - 1]))
+            wind = float(
+                (Decimal(str(left)) * (3600 - elapsed) + Decimal(str(wind)) * elapsed)
+                / 3600
+            )
     rain, showers = value("rain"), value("showers")
     liquid = None
     if rain is not None and showers is not None:

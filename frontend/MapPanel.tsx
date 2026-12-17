@@ -172,6 +172,21 @@ function MapStops({
   }
   useEffect(() => {
     const demoPicking = !!picking && isDemo;
+    // Keep both sample stops clear of the instructions and map controls.
+    if (demoPicking) {
+      const region = (from.point ?? to.point)?.[0] ?? -1;
+      const index = region > 0 ? 2 : 0;
+      map.stop().fitBounds([places[index].point!, places[index + 1].point!], {
+        padding: {
+          top: Math.min(110, map.getContainer().clientHeight * 0.4),
+          bottom: 44,
+          left: 62,
+          right: 92,
+        },
+        duration: 0,
+        pitch: 0,
+      });
+    }
     const pins: maplibregl.Marker[] = [];
     (demoPicking ? places : [from, to]).forEach((place, i) => {
       if (!place.point) return;

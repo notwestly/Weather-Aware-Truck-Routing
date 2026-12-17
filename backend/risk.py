@@ -49,11 +49,18 @@ def risk(wind, rain, snow, load, *, rain_minimum=None):
 
 
 def summarize(route):
-    miles = [0.0] * 6  # Unknown (-1) occupies the last bucket.
+    # A whole mile is 1,609,344 mm. Half-mm units exactly represent both
+    # halves of every interval, including the last partial kilometer.
+    units_per_mile = 2 * 1_609_344
+    totals = [0] * 6  # Unknown (-1) occupies the last bucket.
+    eligible = True
     for point in route["checkpoints"]:
-        miles[point["risk"]] += point["weight"]
-    eligible = not (miles[4] or miles[-1])
-    score = sum(i * miles[i] for i in range(4)) / route["miles"] if eligible else None
+        level = point["risk"]
+        totals[level] += round(point["weight"] * units_per_mile)
+        if level in (-1, 4):
+            eligible = False
+    score = sum(i * totals[i] for i in range(4)) / sum(totals) if eligible else None
+    miles = [total / units_per_mile for total in totals]
     route.update(exposure=miles, eligible=eligible, average=score)
 
 

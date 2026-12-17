@@ -1138,6 +1138,7 @@ small {
   background: #e1f3ed;
 }
 .pinHint {
+  pointer-events: none;
   position: absolute;
   top: 12px;
   left: 12px;
@@ -1153,6 +1154,7 @@ small {
   box-shadow: 0 2px 12px #10263533;
 }
 .pinHint button {
+  pointer-events: auto;
   padding: 6px;
   color: var(--accent);
   font-size: 11px;
@@ -1231,5 +1233,41 @@ small {
   .pinHint {
     left: 5px;
     max-width: calc(100% - 58px);
+  }
+}
+
+/* The stop details need more height than a compact phone map can offer. */
+@media (max-width: 700px) {
+  .maplibregl-popup {
+    position: fixed;
+    z-index: 15;
+    inset: auto 10px max(10px, env(safe-area-inset-bottom));
+    transform: none !important;
+    max-width: none !important;
+    align-items: stretch;
+  }
+  .maplibregl-popup-tip {
+    display: none;
+  }
+  .maplibregl-popup .maplibregl-popup-content {
+    width: 100%;
+    max-width: none;
+    max-height: 80dvh;
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 3px 32px #102c4660;
+    padding: 14px 36px 12px 16px;
+  }
+  .maplibregl-popup-close-button {
+    width: 36px;
+    height: 36px;
+  }
+  .maplibregl-popup-content strong {
+    display: block;
+    color: var(--navy);
+  }
+  .maplibregl-popup-content strong:last-child {
+    margin-top: 5px;
   }
 }
