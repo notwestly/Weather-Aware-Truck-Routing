@@ -147,6 +147,30 @@ for (const name of ["Chicago", "Sominot – Marawi"]) {
     await page.getByLabel("Show weather").click();
     await expect(slider).toBeVisible();
     await page.waitForTimeout(300);
+    if (name === "Chicago" && plan.recommended) {
+      const best = plan.routes[0];
+      await page
+        .getByRole("button", { name: "Start trip Route " + best.id })
+        .click();
+      await page.getByRole("button", { name: "Pause", exact: true }).click();
+      await expect(
+        page.getByRole("img", { name: "Simulated truck" }),
+      ).toBeVisible();
+      await page.getByLabel("Next checkpoint").click();
+      await expect(page.locator(".runProgress")).toContainText("25.0 mi");
+      await page.waitForTimeout(900);
+      await page.screenshot({ path: "tmp/live-truck.png" });
+      await page.getByLabel("Simulation speed").selectOption("32");
+      await page.getByRole("button", { name: "Resume", exact: true }).click();
+      await expect(page.locator(".runProgress")).toContainText("Arrived", {
+        timeout: 40000,
+      });
+      await expect(page.locator(".runProgress")).toContainText(
+        best.miles.toFixed(1) + " mi",
+      );
+      await page.getByRole("button", { name: "End trip" }).click();
+      await verifyRanking(page, plan);
+    }
     expect(calls).toBe(count);
     expect(errors).toEqual([]);
   });

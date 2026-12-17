@@ -41,6 +41,7 @@ export const labels = [
 ];
 
 export type Checkpoint = {
+  next_vertex: number;
   point: [number, number];
   miles: number;
   eta: string;

@@ -192,6 +192,7 @@ function route(input: Input, index: number): Line {
     return {
       point,
       miles: m,
+      next_vertex: i === offsets.length - 1 ? points.length : j,
       eta: at(m),
       wind,
       rain,

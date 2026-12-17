@@ -238,6 +238,9 @@ class TimingTests(SimpleTestCase):
         ]
         result = samples(pts, progress, 62, 3000, 25)
         self.assertEqual([p["weight"] for p in result], [12.5, 25, 18.5, 6])
+        self.assertEqual(result[0]["next_vertex"], 1)
+        self.assertEqual(result[1]["next_vertex"], 2)
+        self.assertEqual(result[-1]["next_vertex"], len(pts))
         self.assertEqual(result[1]["seconds"], 900)
         self.assertEqual(result[1]["point"], [1, 0])
         self.assertEqual(result[-1]["point"], pts[-1])

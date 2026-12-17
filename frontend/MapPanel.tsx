@@ -12,12 +12,14 @@ import { useRoadMap } from "./useRoadMap";
 import { Forecast } from "./Forecast";
 import { drawRoutes, emphasize, fitTrip } from "./layers";
 import { isDemo, type Place, type Plan, type Stop } from "./trip";
+import type { Position } from "./journey";
 import { places } from "./preview";
 
 export type MapActions = {
   focus: (place: Place) => void;
   fitStops: (a: Place, b: Place) => void;
   closePopup: () => void;
+  moveTruck: (position: Position) => void;
 };
 
 type Props = {
@@ -31,7 +33,9 @@ type Props = {
   choose: (id: string) => void;
   picking: Stop | null;
   placeStop: (place: Place | null, field?: Stop) => void;
-  step: number | null;
+  tripHour: number | null;
+  follow: boolean;
+  setFollow: (follow: boolean) => void;
 };
 
 export default function MapPanel({
@@ -45,12 +49,18 @@ export default function MapPanel({
   choose,
   picking,
   placeStop,
-  step,
+  tripHour,
+  follow,
+  setFollow,
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [tilt, setTilt] = useState(false);
   const overlay = useRef<ReturnType<typeof drawRoutes> | null>(null);
-  const driving = step !== null;
+  const driving = tripHour !== null;
+  const following = driving && follow;
+  const [flat, setFlat] = useState(false);
+  const truck = useRef<maplibregl.Marker | null>(null);
+  const position = useRef<Position | null>(null);
   const visible = useMemo(
     () =>
       driving && plan
@@ -58,7 +68,11 @@ export default function MapPanel({
         : plan,
     [plan, driving, driving ? selected : null],
   );
-  const { map, mapError, retryMap } = useRoadMap(container, visible, tilt);
+  const { map, mapError, retryMap } = useRoadMap(
+    container,
+    following ? undefined : visible,
+    following ? !flat : tilt,
+  );
 
   function fitStops(a: Place, b: Place) {
     if (a.point && b.point)
@@ -80,6 +94,11 @@ export default function MapPanel({
       map.stop().easeTo({ center: p.point, zoom: 11, duration: 350 });
     },
     fitStops,
+    moveTruck(p) {
+      position.current = p;
+      truck.current?.setLngLat(p.point).setRotation(p.bearing);
+      if (following && map) map.setCenter(p.point);
+    },
     closePopup() {
       overlay.current?.close();
     },
@@ -100,11 +119,47 @@ export default function MapPanel({
     if (map && visible) emphasize(map, visible, selected);
   }, [map, visible, selected]);
   useEffect(() => {
-    if (!map || !plan || step === null) return;
-    const stop = plan.routes.find((r) => r.id === selected)?.checkpoints[step];
-    if (stop)
-      map.stop().easeTo({ center: stop.point, zoom: 10, duration: 400 });
-  }, [step, plan, map, selected]);
+    if (!map || !driving || !visible) {
+      position.current = null;
+      return;
+    }
+    const el = document.createElement("div");
+    el.className = "truckMarker";
+    el.role = "img";
+    el.setAttribute("aria-label", "Simulated truck");
+    const start = visible.routes[0].checkpoints[0].point;
+    const marker = new maplibregl.Marker({
+      element: el,
+      rotationAlignment: "map",
+      pitchAlignment: "viewport",
+    })
+      .setLngLat(position.current?.point ?? start)
+      .setRotation(position.current?.bearing ?? 0)
+      .addTo(map);
+    truck.current = marker;
+    return () => {
+      marker.remove();
+      truck.current = null;
+    };
+  }, [map, driving, visible]);
+  useEffect(() => {
+    if (!map || !following || !visible) return;
+    const center =
+      position.current?.point ?? visible.routes[0].checkpoints[0].point;
+    map
+      .stop()
+      .jumpTo({
+        center,
+        zoom: isDemo ? 8.5 : 12,
+        pitch: flat ? 0 : 52,
+        bearing: 0,
+      });
+    const release = () => setFollow(false);
+    map.on("dragstart", release);
+    return () => {
+      map.off("dragstart", release);
+    };
+  }, [map, following, flat, visible, setFollow]);
 
   return (
     <section className="workspace">
@@ -129,16 +184,17 @@ export default function MapPanel({
           <button
             disabled={!map}
             aria-label="Toggle 3D"
-            aria-pressed={tilt}
-            onClick={() => setTilt(!tilt)}
+            aria-pressed={following ? !flat : tilt}
+            onClick={() => (following ? setFlat(!flat) : setTilt(!tilt))}
           >
-            {tilt ? "2D" : "3D"}
+            {(following ? !flat : tilt) ? "2D" : "3D"}
           </button>
           <button
             disabled={!map}
             title="Fit trip"
             aria-label="Fit trip"
             onClick={() => {
+              if (following) setFollow(false);
               if (map && visible) fitTrip(map, visible, tilt);
               else fitStops(from, to);
             }}
@@ -148,7 +204,13 @@ export default function MapPanel({
         </div>
       </div>
       {map && plan && (
-        <Forecast key={plan.id} map={map} plan={plan} zone={zone} />
+        <Forecast
+          tripHour={tripHour}
+          key={plan.id}
+          map={map}
+          plan={plan}
+          zone={zone}
+        />
       )}
     </section>
   );

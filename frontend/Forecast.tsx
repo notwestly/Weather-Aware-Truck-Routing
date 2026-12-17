@@ -65,10 +65,12 @@ function demo(grid: Grid): Grid {
 }
 
 export function Forecast({
+  tripHour,
   map,
   plan,
   zone,
 }: {
+  tripHour: number | null;
   map: RoadMap;
   plan: Plan;
   zone: string;
@@ -79,6 +81,17 @@ export function Forecast({
   const [mode, modeSet] = useState("risk");
   const [playing, play] = useState(false);
   const lastMode = useRef("risk");
+  const [sync, setSync] = useState(true);
+  useEffect(() => {
+    if (tripHour === null) {
+      setSync(true);
+      return;
+    }
+    if (sync) {
+      play(false);
+      setHour(Math.min(48, tripHour));
+    }
+  }, [tripHour, sync]);
   const [retry, setRetry] = useState(0);
   const channels = useMemo(() => new Map<string, Grid>(), [data]);
   const grid = useMemo(() => {
@@ -212,7 +225,10 @@ export function Forecast({
           <div className="slider">
             <button
               aria-label={playing ? "Pause forecast" : "Play forecast"}
-              onClick={() => play(!playing)}
+              onClick={() => {
+                if (tripHour !== null) setSync(false);
+                play(!playing);
+              }}
             >
               {playing ? <Pause size={14} /> : <Play size={14} />}
             </button>
@@ -226,10 +242,21 @@ export function Forecast({
               value={hour}
               onChange={(e) => {
                 play(false);
+                if (tripHour !== null) setSync(false);
                 setHour(+e.target.value);
               }}
             />
             <span>48h</span>
+            {tripHour !== null && !sync && (
+              <button
+                className="syncTime"
+                aria-label="Sync forecast to truck"
+                title="Sync forecast to truck"
+                onClick={() => setSync(true)}
+              >
+                Sync
+              </button>
+            )}
           </div>
           <div className="row details">
             <div className="legend">

@@ -7,6 +7,7 @@ import {
   ArrowRight,
   ChevronDown,
   Truck,
+  Video,
   MapPin,
   CheckCircle2,
   SlidersHorizontal,
@@ -33,6 +34,7 @@ import {
 } from "./trip";
 import { CheckpointSlider, RecentTrips, useTripHistory } from "./TripControls";
 
+import { TripPlayer } from "./TripPlayer";
 import { LocationField } from "./LocationField";
 
 import { colors, labels } from "./trip";
@@ -61,7 +63,9 @@ function App() {
 
   const [error, setError] = useState("");
   const [picking, setPicking] = useState<Stop | null>(null);
-  const [step, setStep] = useState<number | null>(null);
+  const [tripHour, setTripHour] = useState<number | null>(null);
+  const [follow, setFollow] = useState(true);
+  const driving = tripHour !== null;
   const [from, setFrom] = useState<Place>(
     isDemo
       ? places[0]
@@ -117,7 +121,8 @@ function App() {
     if (!current?.eligible) return;
     history.remember([from, to]);
     view.current?.closePopup();
-    setStep(0);
+    setFollow(true);
+    setTripHour(0);
   }
   function focus(p: Place) {
     view.current?.focus(p);
@@ -130,7 +135,7 @@ function App() {
     view.current?.fitStops(a, b);
   }
   function reset() {
-    setStep(null);
+    setTripHour(null);
     setPicking(null);
     active.current?.abort();
     setPlan(undefined);
@@ -204,6 +209,18 @@ function App() {
         >
           {isDemo ? "Demo · Go live" : "Try demo"}
         </a>
+        {driving && (
+          <button
+            className="unitTrigger truckView"
+            aria-label="Follow truck"
+            aria-pressed={follow}
+            title={follow ? "View full trip" : "Follow truck"}
+            onClick={() => setFollow(!follow)}
+          >
+            <Video size={15} />
+            <span>Truck view</span>
+          </button>
+        )}
         <button className="unitTrigger" popoverTarget="unitSettings">
           <SlidersHorizontal size={15} />
           Units
@@ -267,7 +284,7 @@ function App() {
             aria-expanded={!collapsed}
             onClick={() => collapse(!collapsed)}
           >
-            {step !== null
+            {driving
               ? "Route " + selected + " · Simulation"
               : plan
                 ? "Routes (" + plan.routes.length + ")"
@@ -281,7 +298,7 @@ function App() {
               recall={recall}
             />
           )}
-          {plan && step === null && (
+          {plan && !driving && (
             <button
               className="edit"
               onClick={() => {
@@ -402,38 +419,17 @@ function App() {
             </button>
           </div>
         </form>
-        {step !== null && current && !collapsed && (
-          <section className="comparison run" aria-label="Trip simulation">
-            <b>
-              {from.label} → {to.label}
-            </b>
-            <p>
-              Checkpoint {step + 1} of {current.checkpoints.length} ·{" "}
-              {distance(current.checkpoints[step].miles, km)}
-            </p>
-            <span>
-              {clock(
-                current.checkpoints[step].eta,
-                current.checkpoints[step].zone,
-              )}
-            </span>
-            <span>
-              {labels.at(current.checkpoints[step].risk)} ·{" "}
-              {current.checkpoints[step].reason}
-            </span>
-            <button
-              className="primary"
-              disabled={step === current.checkpoints.length - 1}
-              onClick={() => setStep(step + 1)}
-            >
-              Next checkpoint
-            </button>
-            <button className="edit" onClick={() => setStep(null)}>
-              End trip
-            </button>
-          </section>
+        {driving && current && (
+          <TripPlayer
+            route={current}
+            km={km}
+            view={view}
+            collapsed={collapsed}
+            onHour={setTripHour}
+            end={() => setTripHour(null)}
+          />
         )}
-        {plan && !collapsed && step === null && (
+        {plan && !collapsed && !driving && (
           <>
             <section className="comparison">
               <div className="journey">
@@ -571,7 +567,9 @@ function App() {
           choose={choose}
           picking={picking}
           placeStop={placeStop}
-          step={step}
+          tripHour={tripHour}
+          follow={follow}
+          setFollow={setFollow}
         />
       </Suspense>
     </main>

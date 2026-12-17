@@ -53,6 +53,7 @@ def samples(points, progress, miles, seconds, interval, *, warnings=None, name="
         position = r0 + fraction * (r1 - r0)
         if i == 0 or i == len(offsets) - 1:
             point = points[0 if i == 0 else -1]
+            k = 1 if i == 0 else len(points)
         else:
             k = bisect_right(road, position)
             ratio = (position - road[k - 1]) / (road[k] - road[k - 1])
@@ -64,6 +65,8 @@ def samples(points, progress, miles, seconds, interval, *, warnings=None, name="
         result.append(
             {
                 "point": point,
+                # First road vertex after this stop, so playback retains every bend.
+                "next_vertex": k,
                 "miles": offset,
                 "seconds": t0 + fraction * (t1 - t0),
                 "weight": (after - before) / 2,
