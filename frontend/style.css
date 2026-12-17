@@ -1105,3 +1105,131 @@ small {
     margin-top: 4px;
   }
 }
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.locationHeading,
+.pickStop,
+.pinHint {
+  display: flex;
+  align-items: center;
+}
+.locationHeading {
+  justify-content: space-between;
+  gap: 3px;
+  margin-bottom: 3px;
+}
+.pickStop {
+  color: var(--accent);
+  font-size: 11px;
+  gap: 4px;
+  line-height: 1.2;
+  padding: 4px;
+  background: transparent;
+}
+.pickStop:hover,
+.pickStop[aria-pressed="true"] {
+  background: #e1f3ed;
+}
+.pinHint {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 3;
+  max-width: calc(100% - 112px);
+  gap: 8px;
+  padding: 5px 6px 5px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: white;
+  background: var(--navy);
+  border-radius: 10px;
+  box-shadow: 0 2px 12px #10263533;
+}
+.pinHint button {
+  padding: 6px;
+  color: var(--accent);
+  font-size: 11px;
+}
+.mapStop,
+.demoStop {
+  padding: 6px 9px;
+  color: white;
+  background: var(--navy);
+  border: 2px solid #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 6px #0a263544;
+  font:
+    600 12px "Archivo Variable",
+    sans-serif;
+}
+.mapStop::after,
+.demoStop::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 5px);
+  bottom: -9px;
+  border-top: 8px solid var(--navy);
+  border-inline: 5px solid transparent;
+}
+.demoStop {
+  cursor: pointer;
+}
+.demoStop:hover {
+  background: var(--accent);
+}
+.tripStart {
+  padding: 8px var(--pad) 10px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+.tripStart .primary {
+  margin: 0 0 4px;
+}
+.tripStart .primary span {
+  border-left: 1px solid #ffffff70;
+  padding-left: 10px;
+  font-weight: 500;
+}
+.tripStart .primary:disabled {
+  background: #536572;
+  cursor: default;
+}
+.comparison {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.comparison > * {
+  flex-shrink: 0;
+}
+@media (max-height: 540px), (max-width: 700px) {
+  .tripStart {
+    padding: 6px var(--pad);
+  }
+  .tripStart .primary {
+    margin: 0;
+    height: 33px;
+  }
+  .tripStart small {
+    font-size: 10px;
+  }
+  .pickStop {
+    font-size: 10px;
+    padding: 3px 1px;
+  }
+  .locationHeading {
+    margin-bottom: 2px;
+  }
+}
+@media (max-width: 355px) {
+  .pinHint {
+    left: 5px;
+    max-width: calc(100% - 58px);
+  }
+}

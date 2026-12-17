@@ -185,7 +185,7 @@ function route(input: Input, index: number): Line {
         : risk === 3 && wind < 45
           ? "Wind ≥35 mph with load above 40,000 lb"
           : wind >= 25
-            ? "Wind exposure"
+            ? `Wind ≥${wind >= 45 ? 45 : wind >= 35 ? 35 : 25} mph`
             : rain >= 0.1
               ? "Rain ≥0.10 in/hr"
               : "Light wind and precipitation";
@@ -210,7 +210,9 @@ function route(input: Input, index: number): Line {
     checkpoints,
     exposure,
     eligible: !exposure[4],
-    average: null,
+    average: exposure[4]
+      ? null
+      : (exposure[1] + 2 * exposure[2] + 3 * exposure[3]) / miles,
     miles,
     seconds,
     arrival: at(miles),
@@ -225,11 +227,26 @@ export function makePlan(input: Input): Plan {
     .join(",");
   if (!["-87.63,-86.16", "123.41665,124.28482"].includes(endpoints))
     throw Error("Choose a sample trip for this preview.");
+  const routes = [0, 1, 2].map((i) => route(input, i));
+  // The demo never calls Django. Apply the same ordering to its simulated data.
+  const eligible = routes
+    .filter((r) => r.eligible)
+    .sort(
+      (a, b) =>
+        a.exposure[3] - b.exposure[3] ||
+        a.exposure[2] - b.exposure[2] ||
+        a.average! - b.average! ||
+        a.seconds - b.seconds,
+    );
+  const [best, next] = eligible;
   return {
     id: input.origin[0] > 0 ? "ph" : "us",
-    routes: [0, 1, 2].map((i) => route(input, i)),
-    recommended: "B",
-    reason: "Avoids High and Severe exposure on this trip.",
+    routes: [...eligible, ...routes.filter((r) => !r.eligible)],
+    recommended: best?.id ?? null,
+    runner_up: next?.id,
+    reason: best
+      ? "Lowest weather risk among eligible demo routes."
+      : "All sample routes are blocked.",
     warnings: [],
     departure: input.departure,
   };

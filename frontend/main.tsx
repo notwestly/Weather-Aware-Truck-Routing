@@ -1,6 +1,6 @@
 import { places, makePlan } from "./preview";
 import { createRoot } from "react-dom/client";
-import { useState, useRef, lazy, Suspense } from "react";
+import { useState, useRef, lazy, Suspense, useCallback } from "react";
 import {
   Route,
   ArrowDownUp,
@@ -26,6 +26,8 @@ import {
   localInput,
   utcTime,
   spacingMarks,
+  explain,
+  type Stop,
   type Place,
   type Plan,
 } from "./trip";
@@ -58,14 +60,24 @@ function App() {
   const [collapsed, collapse] = useState(false);
 
   const [error, setError] = useState("");
-  const [from, setFrom] = useState<Place>({
-    label: "Chicago, IL",
-    point: null,
-  });
-  const [to, setTo] = useState<Place>({
-    label: "Indianapolis, IN",
-    point: null,
-  });
+  const [picking, setPicking] = useState<Stop | null>(null);
+  const [step, setStep] = useState<number | null>(null);
+  const [from, setFrom] = useState<Place>(
+    isDemo
+      ? places[0]
+      : {
+          label: "Chicago, IL",
+          point: null,
+        },
+  );
+  const [to, setTo] = useState<Place>(
+    isDemo
+      ? places[1]
+      : {
+          label: "Indianapolis, IN",
+          point: null,
+        },
+  );
   const [plan, setPlan] = useState<Plan | undefined>(() =>
     isDemo
       ? makePlan({
@@ -77,10 +89,36 @@ function App() {
         })
       : undefined,
   );
-  const [selected, choose] = useState("B");
+  const [selected, choose] = useState(
+    plan?.recommended ?? plan?.routes[0].id ?? "A",
+  );
   const current = plan?.routes.find((r) => r.id === selected);
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
+  const placeStop = useCallback(
+    (place: Place | null, field?: Stop) => {
+      const key = field ?? picking;
+      if (place && key) {
+        active.current?.abort();
+        setBusy(false);
+        setError("");
+        if (key === "origin") setFrom(place);
+        else setTo(place);
+      }
+      setPicking(null);
+    },
+    [picking],
+  );
+  function pickStop(key: Stop) {
+    reset();
+    if (picking !== key) setPicking(key);
+  }
+  function startTrip() {
+    if (!current?.eligible) return;
+    history.remember([from, to]);
+    view.current?.closePopup();
+    setStep(0);
+  }
   function focus(p: Place) {
     view.current?.focus(p);
   }
@@ -92,6 +130,8 @@ function App() {
     view.current?.fitStops(a, b);
   }
   function reset() {
+    setStep(null);
+    setPicking(null);
     active.current?.abort();
     setPlan(undefined);
     setError("");
@@ -134,9 +174,8 @@ function App() {
         departure: utcTime(wall, zone),
       });
       if (!ctrl.signal.aborted) {
-        choose(result.recommended || "A");
+        choose(result.recommended || result.routes[0].id);
         setPlan(result);
-        history.remember([a, b]);
         collapse(false);
       }
     } catch (err) {
@@ -228,7 +267,11 @@ function App() {
             aria-expanded={!collapsed}
             onClick={() => collapse(!collapsed)}
           >
-            {plan ? "Routes (" + plan.routes.length + ")" : "Plan a trip"}
+            {step !== null
+              ? "Route " + selected + " · Simulation"
+              : plan
+                ? "Routes (" + plan.routes.length + ")"
+                : "Plan a trip"}
             <ChevronDown size={18} />
           </button>
           {!plan && !collapsed && (
@@ -238,7 +281,7 @@ function App() {
               recall={recall}
             />
           )}
-          {plan && (
+          {plan && step === null && (
             <button
               className="edit"
               onClick={() => {
@@ -255,6 +298,8 @@ function App() {
             <div className="places">
               <LocationField
                 title="Origin"
+                picking={picking === "origin"}
+                onMap={() => pickStop("origin")}
                 value={from}
                 change={(p) => {
                   reset();
@@ -276,6 +321,8 @@ function App() {
               </button>
               <LocationField
                 title="Destination"
+                picking={picking === "destination"}
+                onMap={() => pickStop("destination")}
                 value={to}
                 change={(p) => {
                   reset();
@@ -349,120 +396,165 @@ function App() {
                 : "Truck routing by TomTom · Roads only"}
             </small>
             {error && <p role="alert">{error}</p>}
-            <button className="primary" disabled={busy}>
+            <button className="primary" disabled={busy || !!picking}>
               {busy ? "Checking routes…" : "Find routes"}
               <ArrowRight size={17} />
             </button>
           </div>
         </form>
-        {plan && !collapsed && (
-          <section className="comparison">
-            <div className="journey">
-              <MapPin size={15} />
-              <span>
-                {from.label} → {to.label}
-              </span>
-            </div>
-            <div className={"reason " + (!plan.recommended ? "caution" : "")}>
-              {plan.recommended && <CheckCircle2 size={16} />}
-              <div>
-                <strong>
-                  {plan.recommended
-                    ? "Route " + plan.recommended + " recommended"
-                    : "No recommendation"}
-                </strong>
-                <p>
-                  {km
-                    ? plan.reason.replace(
-                        /([\d.]+) fewer (High|Severe) miles/,
-                        (_, n, r) =>
-                          distance(+n, true) + " less " + r + " exposure",
-                      )
-                    : plan.reason}
-                </p>
-              </div>
-            </div>
-            {plan.warnings.map((w) => (
-              <p key={w}>{w}</p>
-            ))}
-            <div className="choices">
-              {plan.routes.map((r) => {
-                const duration = Math.round(r.seconds / 60);
-                return (
-                  <button
-                    key={r.id}
-                    className="summary"
-                    aria-pressed={selected === r.id}
-                    onClick={() => {
-                      view.current?.closePopup();
-                      choose(r.id);
-                    }}
-                  >
-                    <div className="row">
-                      <strong>Route {r.id}</strong>
-                      <b>
-                        {Math.floor(duration / 60)}h {duration % 60}m
-                      </b>
-                    </div>
-                    <div className="routeStats">
-                      {distance(r.miles, km)} · Arrive {clock(r.arrival, zone)}
-                    </div>
-                    {!r.eligible && (
-                      <span className="compactStatus">
-                        {r.exposure[4] > 0 ? "No Travel" : "Incomplete"}
-                      </span>
-                    )}
-                    <div className="bar">
-                      {r.exposure.map((m, i) => (
-                        <span
-                          key={i}
-                          style={{
-                            width: (100 * m) / r.miles + "%",
-                            background: colors[i],
-                          }}
-                          title={labels[i] + " " + distance(m, km)}
-                        />
-                      ))}
-                    </div>
-                    <div className="routeStats">
-                      {distance(r.exposure[3], km)} Severe ·{" "}
-                      {distance(r.exposure[2], km)} High
-                    </div>
-                    {r.exposure[4] > 0 && (
-                      <div className="blocked">
-                        No Travel · {distance(r.exposure[4], km)}
-                      </div>
-                    )}
-                    {r.exposure[5] > 0 && (
-                      <div className="blocked">
-                        Missing weather · {distance(r.exposure[5], km)}
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-            {current && (
-              <div className="mobileStats">
-                <strong>
-                  {distance(current.miles, km)} · Arrive{" "}
-                  {clock(current.arrival, zone)}
-                </strong>
+        {step !== null && current && !collapsed && (
+          <section className="comparison run" aria-label="Trip simulation">
+            <b>
+              {from.label} → {to.label}
+            </b>
+            <p>
+              Checkpoint {step + 1} of {current.checkpoints.length} ·{" "}
+              {distance(current.checkpoints[step].miles, km)}
+            </p>
+            <span>
+              {clock(
+                current.checkpoints[step].eta,
+                current.checkpoints[step].zone,
+              )}
+            </span>
+            <span>
+              {labels.at(current.checkpoints[step].risk)} ·{" "}
+              {current.checkpoints[step].reason}
+            </span>
+            <button
+              className="primary"
+              disabled={step === current.checkpoints.length - 1}
+              onClick={() => setStep(step + 1)}
+            >
+              Next checkpoint
+            </button>
+            <button className="edit" onClick={() => setStep(null)}>
+              End trip
+            </button>
+          </section>
+        )}
+        {plan && !collapsed && step === null && (
+          <>
+            <section className="comparison">
+              <div className="journey">
+                <MapPin size={15} />
                 <span>
-                  {distance(current.exposure[3], km)} Severe ·{" "}
-                  {distance(current.exposure[2], km)} High
-                  {current.exposure[4] > 0 &&
-                    " · " + distance(current.exposure[4], km) + " No Travel"}
-                  {current.exposure[5] > 0 &&
-                    " · Missing weather " + distance(current.exposure[5], km)}
+                  {from.label} → {to.label}
                 </span>
               </div>
+              <div className={"reason " + (!plan.recommended ? "caution" : "")}>
+                {plan.recommended && <CheckCircle2 size={16} />}
+                <div>
+                  <strong>
+                    {plan.recommended
+                      ? "Route " + plan.recommended + " recommended"
+                      : "No recommendation"}
+                  </strong>
+                  <p>{explain(plan, km)}</p>
+                </div>
+              </div>
+              {plan.warnings.map((w) => (
+                <p key={w}>{w}</p>
+              ))}
+              <div className="choices">
+                {plan.routes.map((r) => {
+                  const duration = Math.round(r.seconds / 60);
+                  return (
+                    <button
+                      key={r.id}
+                      className="summary"
+                      aria-pressed={selected === r.id}
+                      onClick={() => {
+                        view.current?.closePopup();
+                        choose(r.id);
+                      }}
+                    >
+                      <div className="row">
+                        <strong>Route {r.id}</strong>
+                        <b>
+                          {Math.floor(duration / 60)}h {duration % 60}m
+                        </b>
+                      </div>
+                      <div className="routeStats">
+                        {distance(r.miles, km)} · Arrive{" "}
+                        {clock(r.arrival, zone)}
+                      </div>
+                      {!r.eligible && (
+                        <span className="compactStatus">
+                          {r.exposure[4] > 0 ? "No Travel" : "Incomplete"}
+                        </span>
+                      )}
+                      <div className="bar">
+                        {r.exposure.map((m, i) => (
+                          <span
+                            key={i}
+                            style={{
+                              width: (100 * m) / r.miles + "%",
+                              background: colors[i],
+                            }}
+                            title={labels[i] + " " + distance(m, km)}
+                          />
+                        ))}
+                      </div>
+                      <div className="routeStats">
+                        {distance(r.exposure[3], km)} Severe ·{" "}
+                        {distance(r.exposure[2], km)} High
+                      </div>
+                      {r.exposure[4] > 0 && (
+                        <div className="blocked">
+                          No Travel · {distance(r.exposure[4], km)}
+                        </div>
+                      )}
+                      {r.exposure[5] > 0 && (
+                        <div className="blocked">
+                          Missing weather · {distance(r.exposure[5], km)}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              {current && (
+                <div className="mobileStats">
+                  <strong>
+                    {distance(current.miles, km)} · Arrive{" "}
+                    {clock(current.arrival, zone)}
+                  </strong>
+                  <span>
+                    {distance(current.exposure[3], km)} Severe ·{" "}
+                    {distance(current.exposure[2], km)} High
+                    {current.exposure[4] > 0 &&
+                      " · " + distance(current.exposure[4], km) + " No Travel"}
+                    {current.exposure[5] > 0 &&
+                      " · Missing weather " + distance(current.exposure[5], km)}
+                  </span>
+                </div>
+              )}
+              <small>
+                High and Severe miles estimate how far you’ll drive in hazardous
+                wind, rain or snow at each stop’s ETA. Tap a dot for the
+                forecast.
+              </small>
+            </section>
+            {current && (
+              <div className="tripStart">
+                <button
+                  disabled={!current.eligible}
+                  className="primary"
+                  onClick={startTrip}
+                >
+                  <Truck size={16} /> Start trip <span>Route {current.id}</span>
+                </button>
+                <small>
+                  {current.eligible
+                    ? "Simulated drive · No GPS tracking"
+                    : current.exposure[4] > 0
+                      ? "No Travel warning. Choose an eligible route."
+                      : "Trip unavailable. Forecast incomplete."}
+                </small>
+              </div>
             )}
-            <small>
-              Tap a checkpoint for its local ETA and weather. Route scores use
-              arrival times.
-            </small>
-          </section>
+          </>
         )}
       </aside>
       <Suspense
@@ -477,6 +569,9 @@ function App() {
           zone={zone}
           selected={selected}
           choose={choose}
+          picking={picking}
+          placeStop={placeStop}
+          step={step}
         />
       </Suspense>
     </main>

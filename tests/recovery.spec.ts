@@ -99,9 +99,12 @@ test("kilometer spacing and cargo reach the API exactly, no blocked route is end
     interval_unit: "km",
     load: 30000,
   });
+  const start = page.getByRole("button", { name: /Start trip/ });
+  await expect(start).toBeDisabled();
   await expect(page.locator(".mobileStats")).toContainText("Missing weather");
   await page.locator(".summary").nth(1).click();
   await expect(page.locator(".mobileStats")).toContainText("No Travel");
+  await expect(start).toBeDisabled();
   await expect(page.getByLabel("Forecast hour")).toBeVisible({
     timeout: 20000,
   });
@@ -133,7 +136,7 @@ test("clicking a checkpoint selects that route and preserves the recommendation"
       return { x: box.left + box.width / 2, y: box.bottom + 10 };
     }),
   );
-  const path = plan.routes[0].checkpoints;
+  const path = plan.routes.find((r) => r.id === "A")!.checkpoints;
   const [lon0, lat0] = path[0].point,
     [lon1, lat1] = path.at(-1)!.point;
   const [x, y] = path[3].point;
@@ -149,12 +152,11 @@ test("clicking a checkpoint selects that route and preserves the recommendation"
       timeout: 600,
     });
   }).toPass({ timeout: 5500 });
-  await expect(page.locator(".summary").first()).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(
+    page.locator(".summary").filter({ hasText: "Route A" }),
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("Route B recommended")).toBeVisible();
-  await page.locator(".summary").last().click();
+  await page.locator(".summary").first().click();
   await expect(page.locator(".maplibregl-popup")).toHaveCount(0);
 });
 
@@ -174,6 +176,7 @@ test("changing spacing units cancels a stale plan and preserves accurate history
     await r.fulfill({
       json: {
         ...sample(),
+        runner_up: null,
         reason: first ? "Stale response" : "Fresh response",
       },
     });
@@ -205,7 +208,7 @@ test("changing spacing units cancels a stale plan and preserves accurate history
   ]);
   await page.getByText("Edit trip").click();
   await page.getByRole("button", { name: "Recent trips" }).click();
-  await expect(page.locator(".recall")).toHaveCount(1);
+  await expect(page.locator(".recall")).toHaveCount(0);
 });
 
 test("search ambiguity and unavailable storage do not block a corrected trip", async ({
@@ -244,6 +247,8 @@ test("search ambiguity and unavailable storage do not block a corrected trip", a
   await page.getByLabel("Origin").focus();
   await page.locator(".result").first().click();
   await find.click();
+  await page.getByRole("button", { name: /Start trip/ }).click();
+  await page.getByText("End trip").click();
   await page.getByText("Edit trip").click();
   await page.getByRole("button", { name: "Recent trips" }).click();
   await expect(page.locator(".recall")).toHaveCount(1);

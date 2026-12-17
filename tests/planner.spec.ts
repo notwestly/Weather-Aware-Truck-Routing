@@ -245,7 +245,7 @@ test("checkpoint rail supports every whole unit, presets and drag", async ({
   }
 });
 
-test("recent trips keep successful endpoints only and can be cleared", async ({
+test("only started trips enter history and can be cleared", async ({
   page,
 }) => {
   await page.goto("/?demo=1");
@@ -258,10 +258,17 @@ test("recent trips keep successful endpoints only and can be cleared", async ({
   const find = page.getByRole("button", { name: "Find routes", exact: true });
   await find.click();
   await edit.click();
+  await recent.click();
+  await expect(page.locator(".recall")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  const start = page.getByRole("button", { name: /Start trip/ });
   await find.click();
+  await start.click();
+  await page.getByText("End trip").click();
   await edit.click();
   await page.getByLabel("Swap locations").click();
   await find.click();
+  await start.click();
   await page.reload();
   await edit.click();
   await recent.click();

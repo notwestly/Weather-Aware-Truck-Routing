@@ -6,7 +6,7 @@ from django.test import SimpleTestCase
 from backend.api import Trip, classify
 from backend.geometry import samples
 from backend.providers import ProviderError
-from backend.risk import recommend, risk, summarize
+from backend.risk import rank_key, recommend, risk, summarize
 from backend.routing import alternatives
 from backend.weather import WIND, Reading, batch, measure
 
@@ -174,14 +174,21 @@ class RiskTests(SimpleTestCase):
                 "seconds": time,
             }
 
-        result = recommend(
-            [
-                route("A", 10, 0, 0.36, 15600),
-                route("B", 0, 5, 0.49, 17100),
-                route("C", 0, 15, 0.42, 16200),
-            ]
+        choices = [
+            route("A", 10, 0, 0.36, 15600),
+            route("B", 0, 5, 0.49, 17100),
+            route("C", 0, 15, 0.42, 16200),
+        ]
+        result = recommend(choices)
+        self.assertEqual((result.winner, result.runner_up), ("B", "C"))
+        self.assertEqual(
+            [r["id"] for r in sorted(choices, key=rank_key)], ["B", "C", "A"]
         )
-        self.assertEqual(result[0], "B")
+        choices[1]["eligible"] = False
+        self.assertEqual(
+            [r["id"] for r in sorted(choices, key=rank_key)], ["C", "A", "B"]
+        )
+        self.assertEqual(recommend(choices).winner, "C")
         self.assertIn("10.00 fewer High", result[1])
         base = route("A", 1, 1, 1, 100)
         for args in [(0, 2, 2, 200), (1, 0, 2, 200), (1, 1, 0.9, 200), (1, 1, 1, 99)]:

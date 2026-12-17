@@ -10,7 +10,7 @@ from rest_framework.response import Response
 
 from backend.geometry import grid
 from backend.providers import ProviderError, search
-from backend.risk import recommend, risk, summarize
+from backend.risk import rank_key, recommend, risk, summarize
 from backend.routing import NoRoadRoute, alternatives
 from backend.weather import Reading, forecasts, location, measure
 
@@ -138,15 +138,16 @@ def plan(request):
         warnings.append(
             "Parts of the trip or 48-hour forecast exceed the forecast window. Unavailable hours appear gray."
         )
-    recommended, reason = recommend(routes)
+    decision = recommend(routes)
     plan_id = uuid4().hex
     plans.set("trip:" + plan_id, (*grid(routes), departure, trip["load"]), 1800)
     return Response(
         {
             "id": plan_id,
-            "routes": routes,
-            "recommended": recommended,
-            "reason": reason,
+            "routes": sorted(routes, key=rank_key),
+            "recommended": decision.winner,
+            "runner_up": decision.runner_up,
+            "reason": decision.reason,
             "warnings": warnings,
             "departure": departure.isoformat(),
         }

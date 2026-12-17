@@ -68,9 +68,62 @@ export type Plan = {
   routes: Line[];
   departure: string;
   recommended: string | null;
+  runner_up?: string | null;
   reason: string;
   warnings: string[];
 };
+
+export type Stop = "origin" | "destination";
+
+export function weatherCause(route: Line, level: number) {
+  const causes = new Set(
+    route.checkpoints
+      .filter((c) => c.risk === level)
+      .map((c) => c.reason.match(/^(wind|rain|snow)/i)?.[0].toLowerCase())
+      .filter(Boolean),
+  );
+  return causes.size ? [...causes].join(" and ") : "weather";
+}
+
+export function explain(plan: Plan, km: boolean) {
+  const best = plan.routes.find((r) => r.id === plan.recommended);
+  const next = plan.routes.find((r) => r.id === plan.runner_up);
+  if (!best || !next) return plan.reason;
+  const seconds = best.seconds - next.seconds;
+  const duration =
+    Math.abs(seconds) < 60
+      ? "under a minute"
+      : Math.round(Math.abs(seconds) / 60) + " min";
+  const time =
+    seconds === 0
+      ? ""
+      : ` It takes ${duration} ${seconds > 0 ? "longer" : "less"}.`;
+  for (const level of [3, 2]) {
+    const difference = next.exposure[level] - best.exposure[level];
+    if (difference > 0) {
+      const amount =
+        difference * (km ? 1.609344 : 1) < 0.05
+          ? "<0.1 " + (km ? "km" : "mi")
+          : distance(difference, km);
+      const hazard = weatherCause(next, level);
+      if (!best.exposure[level])
+        return `Avoids ${amount} of ${labels[level]} risk from ${hazard} on Route ${next.id}.${time}`;
+      return `${amount} less driving at ${labels[level]} weather risk than Route ${next.id}.${time}`;
+    }
+  }
+  if (
+    best.average !== null &&
+    next.average !== null &&
+    best.average < next.average
+  ) {
+    const a = best.average.toFixed(2),
+      b = next.average.toFixed(2);
+    return `Lower average weather risk than Route ${next.id}${a === b ? "" : ` (${a} vs ${b} out of 3)`}.${time}`;
+  }
+  if (seconds < 0)
+    return `Weather risk is tied with Route ${next.id}. This route saves ${duration}.`;
+  return "Weather risk and travel time are tied. The first route wins the tie.";
+}
 
 export const zones = [
   ...new Set([

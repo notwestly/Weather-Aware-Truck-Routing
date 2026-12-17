@@ -1,6 +1,7 @@
 """Pure scoring and comparison. All miles and thresholds use unrounded values."""
 
 from bisect import bisect_right
+from typing import NamedTuple
 
 LEVELS = ["Low", "Moderate", "High", "Severe", "No Travel"]
 
@@ -57,6 +58,8 @@ def summarize(route):
 
 
 def rank_key(route):
+    if not route["eligible"]:
+        return (float("inf"),)  # Keep unranked options last in provider order.
     return (
         route["exposure"][3],
         route["exposure"][2],
@@ -65,18 +68,24 @@ def rank_key(route):
     )
 
 
-def recommend(routes):
+class Decision(NamedTuple):
+    winner: str | None
+    reason: str
+    runner_up: str | None = None
+
+
+def recommend(routes) -> Decision:
     ordered = sorted((r for r in routes if r["eligible"]), key=rank_key)
     if not ordered:
-        return (
-            None,
-            "No eligible routes. Review No Travel sections and missing forecasts.",
+        return Decision(
+            None, "Every route has a No Travel warning or an incomplete forecast."
         )
     first = ordered[0]
     if len(ordered) == 1:
-        return first[
-            "id"
-        ], "Only route with complete forecasts and no No Travel sections."
+        return Decision(
+            first["id"],
+            "This is the only route with a complete forecast and no No Travel warnings.",
+        )
     second = ordered[1]
     for a, b, unit in zip(
         rank_key(first),
@@ -96,5 +105,11 @@ def recommend(routes):
                     if unit == "average risk"
                     else "Shorter travel time"
                 )
-            return first["id"], f"{reason} than Route {second['id']}."
-    return first["id"], "Equal risk and duration. First route in provider order."
+            return Decision(
+                first["id"], f"{reason} than Route {second['id']}.", second["id"]
+            )
+    return Decision(
+        first["id"],
+        "Weather risk and travel time are tied. The routing provider listed this route first.",
+        second["id"],
+    )

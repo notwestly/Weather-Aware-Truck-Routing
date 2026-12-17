@@ -3,7 +3,7 @@ import { useRef, useState, type CSSProperties } from "react";
 import { isDemo, spacingMarks, type Place } from "./trip";
 
 type Trip = [Place, Place];
-const key = isDemo ? "routecast.demo.recent" : "routecast.recent";
+const key = isDemo ? "routecast.demo.started" : "routecast.started";
 const limit = 5;
 
 function validPlace(p: Place) {
@@ -114,7 +114,7 @@ export function RecentTrips({
         <small>
           {trips.length
             ? "Saved in this browser. Select a trip to reuse its stops."
-            : "Trips will appear here after you find routes."}
+            : "Trips will appear here after you start a trip."}
         </small>
       </div>
     </div>

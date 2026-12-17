@@ -1,15 +1,20 @@
 import { useState, useEffect } from "react";
+import { MapPin } from "lucide-react";
 import { request, type Place } from "./trip";
 export function LocationField({
   title,
   value,
   change,
   pick,
+  picking,
+  onMap,
 }: {
   title: string;
   value: Place;
   change: (place: Place) => void;
   pick: (place: Place) => void;
+  picking: boolean;
+  onMap: () => void;
 }) {
   const [choices, setChoices] = useState<Place[]>([]);
   const [message, setMessage] = useState("");
@@ -46,24 +51,35 @@ export function LocationField({
         if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
       }}
     >
-      <label>
-        {title}
-        <input
-          value={value.label}
-          autoComplete="off"
-          placeholder="City or street address"
-          required
-          maxLength={120}
-          onFocus={() => setOpen(true)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setOpen(false);
-          }}
-          onChange={(e) => {
-            setOpen(true);
-            change({ label: e.target.value, point: null });
-          }}
-        />
-      </label>
+      <div className="locationHeading">
+        <label htmlFor={title}>{title}</label>
+        <button
+          type="button"
+          className="pickStop"
+          aria-pressed={picking}
+          onClick={onMap}
+        >
+          <MapPin size={13} aria-hidden="true" />
+          Choose <span className="visuallyHidden">{title.toLowerCase()} </span>
+          on map
+        </button>
+      </div>
+      <input
+        id={title}
+        value={value.label}
+        autoComplete="off"
+        placeholder="City or street address"
+        required
+        maxLength={120}
+        onFocus={() => setOpen(true)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setOpen(false);
+        }}
+        onChange={(e) => {
+          setOpen(true);
+          change({ label: e.target.value, point: null });
+        }}
+      />
       {open && (
         <div className="matches">
           {message && <small>{message}</small>}
