@@ -2,7 +2,7 @@
 
 Compare up to three truck routes on one page. RouteCast uses React and Django to check wind, rain and snow at the **time the truck is expected to reach each checkpoint**.
 
-**Quick tour** · Start the frontend below, then open the [simulated example](http://127.0.0.1:5173/?demo=1). The first card is the recommendation. Choose another card to inspect it, tap a dot for the local forecast, then use **Start trip** to step through that route. **End trip** returns to the comparison. See the [editable guide](docs/RouteCast-Guide.docx) for the original worked example.
+**Quick tour** · Start the frontend below, then open the [simulated example](http://127.0.0.1:5173/?demo=1). The first card is the recommendation. Choose another card to inspect it, tap a dot for the local forecast, then use **Start trip** to simulate that route. **End trip** returns to the comparison. The [five-page Word guide](docs/RouteCast-Study-Guide.docx) covers the math, chart, code and walkthrough. The earlier [Drop 15 guide](docs/RouteCast-Guide.docx) describes the previous interface.
 
 ## Run locally on Windows
 
@@ -36,6 +36,13 @@ Open the [planner](http://127.0.0.1:5173/) and choose a future departure. The [d
 - The initial cargo weight is 10,000 lb. **Units** changes weight and distance independently. A zero slider setting selects Auto, which submits 5 mi or 10 km. Choose any whole step from 5–50 mi or 10–80 km. The two scales remember their own choices during the session.
 - To repeat a live test, try Chicago, IL to Indianapolis, IN with 35,000 lb and 25 mi spacing. Select a route or a checkpoint. The recommendation stays on the winning route while the blue selection follows the driver.
 - Play or scrub +0 through +48 hours. Switching Risk, Wind, Rain or Snow preserves the running timeline. Manual scrubbing and hiding the weather pause playback. The slider previews corridor weather at one time, while each route keeps the score calculated at its own checkpoint ETAs.
+
+## Simulate a trip
+
+1. Choose an eligible route and press **Start trip**. The truck follows the selected path. Use **Truck view** beside Units to switch between a pitched follow camera and an overview.
+2. Choose 1×, 2×, 4×, 8×, 16× or 32×. At 1×, a second represents one minute on the planned trip. The marker pauses briefly at each checkpoint. Use **Pause**, **Next**, **Resume** or **Replay** to inspect the trip. The simulation has no GPS feed or turn-by-turn instructions.
+3. Weather tracks the most recent whole hour of the trip up to +48 h. Switch layers freely. Playing or scrubbing the forecast lets you explore independently. **Sync** returns to the truck’s clock.
+4. **End trip** restores every route and its original score. Live plans use the provider’s road coordinates. Demo paths and weather are illustrative, so use live mode for road geometry.
 
 ## API and scoring
 
@@ -71,7 +78,7 @@ In the simulated Chicago example with 5 mi spacing and 10,000 lb, **Route B** av
 
 ## Verification
 
-Run the browser tests with both servers running. Live cases contact TomTom and Open-Meteo. To avoid live trip requests, specify `planner.spec.ts recovery.spec.ts playback.spec.ts map.spec.ts` after `--`. Both suites still load map tiles.
+Run the browser tests with both servers running. Live cases contact TomTom and Open-Meteo. To avoid live trip requests, specify `planner.spec.ts recovery.spec.ts playback.spec.ts map.spec.ts journey.spec.ts` after `--`. Both suites still load map tiles.
 
 ```powershell
 .\.venv\Scripts\python manage.py test
@@ -114,3 +121,6 @@ Chicago's mile 25 ETA was 03:40:25 UTC. Interpolated wind was 6.38 mph, with no 
 | 16 | Map pins, sorted comparisons, reasons and history for started trips. |
 | 17 | Wind interpolation, equal distances, pin interaction and small-screen regressions. |
 | 18 | Live scoring checks at 10, 25 and 50 miles and a worked explanation. |
+| 19 | Truck simulation, checkpoint pauses, follow camera and forecast sync. |
+| 20 | Playback checks on both browsers and heading correction for duplicate vertices. |
+| 21 | Assessment review, reproducible examples and the updated Word study guide. |
