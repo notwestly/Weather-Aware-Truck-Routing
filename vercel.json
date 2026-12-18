@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/api/health", "destination": "/api/relay?endpoint=health" },
+    { "source": "/api/search", "destination": "/api/relay?endpoint=search" },
+    { "source": "/api/plan", "destination": "/api/relay?endpoint=plan" },
+    {
+      "source": "/api/plans/:id/corridor",
+      "destination": "/api/relay?endpoint=corridor&id=:id"
+    }
+  ]
+}

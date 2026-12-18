@@ -12,7 +12,7 @@ The Docker build compiles React. Django serves the page at `/`, the assets and t
 
 Verify `/api/health` returns `{"status":"ok"}`, then open the root URL signed out and plan a live trip. Check a checkpoint and the +48 h forecast. Demo mode bypasses the API.
 
-**Optional Vercel frontend.** Deploy Render first. In Vercel choose Vite at the repository root, build with `npm run build` and publish `dist`. Set `ROUTECAST_ORIGIN` to the public Render URL including `https://` with no path. The rewrite in `vercel.mjs` forwards `/api/` to Render. Keep both secrets on Render.
+**Optional Vercel frontend.** Deploy Render first. In Vercel choose Vite at the repository root, build with `npm run build` and publish `dist`. Set `ROUTECAST_ORIGIN` to the public Render URL including `https://` with no path. The static rules in `vercel.json` send requests to `api/relay.js`, which reads the URL at runtime. Keep both secrets on Render. Redeploy after changing the URL and verify `/api/health` on Vercel.
 
 ## Run locally on Windows
 
