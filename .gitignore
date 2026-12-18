@@ -13,6 +13,7 @@ tmp/
 *.log
 *.sqlite3
 .vscode/
+.vercel/
 .idea/
 .codex/
 test-results/

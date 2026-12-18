@@ -4,6 +4,16 @@ Compare up to three truck routes on one page. RouteCast uses React and Django to
 
 **Quick tour** · Start the frontend below, then open the [simulated example](http://127.0.0.1:5173/?demo=1). The first card is the recommendation. Choose another card to inspect it, tap a dot for the local forecast, then use **Start trip** to simulate that route. **End trip** returns to the comparison. The [five-page Word guide](docs/RouteCast-Study-Guide.docx) covers the math, chart, code and walkthrough. The earlier [Drop 15 guide](docs/RouteCast-Guide.docx) describes the previous interface.
 
+## Deploy the full app
+
+[Set up RouteCast on Render](https://render.com/deploy?repo=https://github.com/notwestly/Weather-Aware-Truck-Routing) or create a Blueprint from this repository on branch `main`. Leave the path as `render.yaml`. Review the single Free web service and enter `TOMTOM_API_KEY` in Render's secret field. Render generates `DJANGO_SECRET_KEY` and supplies the allowed hostname. Never paste keys into Git, Vite or a recording.
+
+The Docker build compiles React. Django serves the page at `/`, the assets and the API on the same HTTPS origin. Gunicorn uses one worker with four threads so the forecast request can read the plan. A restart clears the cache. Find routes again if a plan expires. A free service can take about a minute to wake up.
+
+Verify `/api/health` returns `{"status":"ok"}`, then open the root URL signed out and plan a live trip. Check a checkpoint and the +48 h forecast. Demo mode bypasses the API.
+
+**Optional Vercel frontend.** Deploy Render first. In Vercel choose Vite at the repository root, build with `npm run build` and publish `dist`. Set `ROUTECAST_ORIGIN` to the public Render URL including `https://` with no path. The rewrite in `vercel.mjs` forwards `/api/` to Render. Keep both secrets on Render.
+
 ## Run locally on Windows
 
 The tested environment used Python 3.12.3 and Node.js 26.3.0. Run these commands from the repository root in PowerShell.
@@ -103,7 +113,7 @@ Chicago's mile 25 ETA was 03:40:25 UTC. Interpolated wind was 6.38 mph, with no 
 
 - MapLibre GL JS displays [OpenFreeMap](https://openfreemap.org/) tiles with OpenMapTiles and OpenStreetMap attribution. WebGL and network access are required for the interactive basemap. The map library loads separately and triggers Vite’s large-chunk warning.
 - The grid approximates a regional corridor. Gray means unknown. Provider quotas, outages and forecast horizons can affect results. Forecasts are batched in groups of up to 32 locations with three concurrent workers. The app requests up to 384 hours, subject to provider coverage.
-- Weather series expire after 15 minutes. Plan handles use a separate 30-minute local cache. The development configuration serves localhost. Before hosting, configure allowed hosts, a stable `DJANGO_SECRET_KEY`, a production web server for the Vite build and Django API, and shared plan storage if running multiple workers. Do not expose the local development servers.
+- Weather series expire after 15 minutes. Plan handles use a separate 30-minute local cache. Configure shared plan storage before adding more workers or instances. Do not expose the local development servers.
 
 ## Drop history
 

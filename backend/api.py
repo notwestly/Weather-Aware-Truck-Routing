@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from django.core.cache import caches
+from django.http import JsonResponse
 from django.urls import path
 from django.utils.dateparse import parse_datetime
 from rest_framework import serializers
@@ -182,7 +183,12 @@ def corridor(request, plan_id):
     return Response({"cells": cells, "size": size, "frames": frames, "values": values})
 
 
+def health(request):
+    return JsonResponse({"status": "ok"})
+
+
 urlpatterns = [
+    path("api/health", health),
     path("api/search", geocode),
     path("api/plan", plan),
     path("api/plans/<str:plan_id>/corridor", corridor),

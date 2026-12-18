@@ -3,3 +3,5 @@ djangorestframework>=3.16,<3.18
 httpx>=0.28,<0.29
 python-dotenv>=1,<2
 tzdata
+gunicorn>=23,<27
+whitenoise>=6.9,<7
